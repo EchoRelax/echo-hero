@@ -1,7 +1,10 @@
-export interface GameStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
+import type { AdResult, AdType, GamePlatform, GameStorage } from './types'
+export type { AdResult, AdType, GameStorage } from './types'
+
+interface AdCallbacks {
+  adStarted?: () => void
+  adFinished?: () => void
+  adError?: (error: unknown, errorData?: { reason?: string; message?: string }) => void
 }
 
 interface PortalSettings { muteAudio?: boolean }
@@ -9,6 +12,10 @@ interface CrazyGamesSdk {
   init(): Promise<void>
   environment: 'local' | 'crazygames' | 'disabled'
   data: GameStorage
+  ad?: {
+    requestAd(type: AdType, callbacks?: AdCallbacks): void
+    hasAdblock?(): Promise<boolean>
+  }
   game: {
     settings: PortalSettings
     addSettingsChangeListener(listener: (settings: PortalSettings) => void): void
@@ -42,16 +49,21 @@ async function withTimeout<T>(promise: Promise<T>, message: string): Promise<T> 
   } finally { clearTimeout(timeout) }
 }
 
-export class CrazyGamesPlatform {
+export class CrazyGamesPlatform implements GamePlatform {
+  readonly id = 'crazygames' as const
   private client?: CrazyGamesSdk
   private initialization?: Promise<void>
   private loading = false
   private playing = false
   private muted = false
+  private adMuted = false
+  private adInProgress = false
   private storageLocked = false
   private audioListeners = new Set<(muted: boolean) => void>()
 
   get enabled() { return this.client !== undefined }
+  get adsEnabled() { return typeof this.client?.ad?.requestAd === 'function' }
+  get adActive() { return this.adInProgress }
   get data() { return this.client?.data }
   get locale() { return this.client?.user?.systemInfo?.locale }
 
@@ -60,6 +72,7 @@ export class CrazyGamesPlatform {
   }
 
   private async initializeOnce() {
+    if (import.meta.env.VITE_GAME_PLATFORM === 'crazygames-basic') return
     // Standalone playtests remain offline. The portal build loads the official SDK.
     if (!window.CrazyGames?.SDK && import.meta.env.VITE_GAME_PLATFORM !== 'crazygames') return
     if (!window.CrazyGames?.SDK) {
@@ -94,16 +107,62 @@ export class CrazyGamesPlatform {
     sdk.user?.addAuthListener?.(() => { this.storageLocked = true })
     const settingsChanged = (settings: PortalSettings) => {
       this.muted = settings.muteAudio === true
-      for (const listener of this.audioListeners) listener(this.muted)
+      this.notifyAudio()
     }
     settingsChanged(sdk.game.settings)
     sdk.game.addSettingsChangeListener(settingsChanged)
   }
 
+  private notifyAudio() {
+    const muted = this.muted || this.adMuted
+    for (const listener of this.audioListeners) listener(muted)
+  }
+
   onAudioChanged(listener: (muted: boolean) => void) {
     this.audioListeners.add(listener)
-    listener(this.muted)
+    listener(this.muted || this.adMuted)
     return () => this.audioListeners.delete(listener)
+  }
+
+  onPauseChanged(_listener: (paused: boolean) => void) {
+    return () => {}
+  }
+
+  requestAd(type: AdType): Promise<AdResult> {
+    const ad = this.client?.ad
+    if (!ad || typeof ad.requestAd !== 'function' || this.adInProgress) return Promise.resolve('unavailable')
+    this.adInProgress = true
+    this.adMuted = true
+    this.notifyAudio()
+    this.setGameplay(false)
+    return new Promise<AdResult>(resolve => {
+      let settled = false
+      const finish = (result: AdResult) => {
+        if (settled) return
+        settled = true
+        this.adInProgress = false
+        this.adMuted = false
+        this.notifyAudio()
+        resolve(result)
+      }
+      try {
+        ad.requestAd(type, {
+          adStarted: () => {
+            this.adMuted = true
+            this.notifyAudio()
+            this.setGameplay(false)
+          },
+          adFinished: () => finish('completed'),
+          adError: (error, errorData) => {
+            console.warn(`CrazyGames ${type} ad error`, error, errorData)
+            finish('error')
+          },
+        })
+      } catch (error) {
+        console.warn(`CrazyGames ${type} ad unavailable`, error)
+        finish('error')
+      }
+    })
   }
 
   assertWritable() {
@@ -138,13 +197,4 @@ export class CrazyGamesPlatform {
   reportProgress(percentage: number) {
     this.call(sdk => sdk.game.reportGameCompletedPercentage?.(Math.max(0, Math.min(100, percentage))))
   }
-}
-
-export const crazyGames = new CrazyGamesPlatform()
-
-/** One authoritative provider per session: never fall back from portal data to stale local data. */
-export const gameStorage: GameStorage = {
-  getItem: key => (crazyGames.data ?? window.localStorage).getItem(key),
-  setItem: (key, value) => { crazyGames.assertWritable(); (crazyGames.data ?? window.localStorage).setItem(key, value) },
-  removeItem: key => { crazyGames.assertWritable(); (crazyGames.data ?? window.localStorage).removeItem(key) },
 }

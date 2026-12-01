@@ -9,7 +9,7 @@ const browser=await chromium.launch({headless:true,channel:'msedge'})
 const context=await browser.newContext({viewport:{width:1280,height:900}})
 await context.addInitScript(()=>{
  if(sessionStorage.getItem('rune-reward-seeded'))return
- localStorage.setItem('echo-hunt-progress',JSON.stringify({version:8,progress:{level:10,xp:0,gold:7,cargo:0,baseUnlocked:true,milestonePaid:0,talents:{warrior:0,resilience:0,gatherer:0},upgrades:{damage:0,health:0,speed:0,pickup:0}},defeatedBosses:[],slots:[null,null]}))
+ localStorage.setItem('echo-hunt-progress',JSON.stringify({version:8,progress:{level:10,xp:0,gold:7,cargo:0,baseUnlocked:true,milestonePaid:0,talentsEarned:0,talents:{warrior:0,resilience:0,gatherer:0},upgrades:{damage:0,health:0,speed:0,pickup:0}},defeatedBosses:[],slots:[null,null]}))
  localStorage.setItem('echo-hunt-settings',JSON.stringify({language:'ru',muted:true}))
  sessionStorage.setItem('rune-reward-seeded','1')
 })
@@ -21,6 +21,9 @@ await page.route('**/src/main.ts*',async route=>{
 })
 mkdirSync('art/rune-reward',{recursive:true})
 const mode=()=>page.evaluate(()=>window.__rewardGame.mode)
+const finishDrafts=async()=>{
+ while(await mode()==='talent') await page.locator('[data-talent="warrior"]').click()
+}
 const slots=()=>page.evaluate(()=>window.__rewardGame.runes.active)
 const load=async()=>{
  await page.goto(process.env.ECHO_QA_URL??'http://127.0.0.1:5176/')
@@ -82,6 +85,7 @@ try{
  await page.keyboard.press('Shift+Tab')
  assert.equal(await page.locator('.rune-reward-equip').evaluate(e=>e===document.activeElement),true)
  await page.keyboard.press('Enter')
+ await finishDrafts()
  assert.deepEqual(await slots(),['root',null]);assert.equal(await mode(),'active')
  assert.equal(await page.evaluate(()=>window.__rewardGame.input.active),true)
  assert.equal(await page.locator('.rune-reward').isVisible(),false)
@@ -92,6 +96,7 @@ try{
  await page.setViewportSize({width:390,height:844});await fit()
  await page.screenshot({path:'art/rune-reward/fire-mobile.png'})
  await page.locator('.rune-reward-equip').click()
+ await finishDrafts()
  assert.deepEqual(await slots(),['root','fire'])
  await defeat('stormLord')
  assert.equal(await page.locator('.rune-reward').getAttribute('data-rune'),'lightning')
@@ -109,6 +114,7 @@ try{
  await page.setViewportSize({width:1280,height:900});await fit()
  await page.screenshot({path:'art/rune-reward/lightning-desktop.png'})
  await page.locator('.rune-reward-equip').click()
+ await finishDrafts()
  assert.deepEqual(await slots(),['root','lightning']);assert.equal(await mode(),'active')
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('echo-hunt-progress')))
  assert.deepEqual(saved.slots,['root','lightning']);assert.equal(saved.defeatedBosses.length,3)
@@ -133,6 +139,7 @@ try{
  assert.equal(await page.locator('.rune-reward-sigil').evaluate(e=>getComputedStyle(e).transform),'none')
  assert.equal(await outer.evaluate(e=>getComputedStyle(e).transform),'none')
  await page.locator('.rune-reward-equip').click()
+ await finishDrafts()
  assert.deepEqual(await slots(),['root',null]);assert.equal(await mode(),'active')
  assert.deepEqual(errors,[])
  console.log('PASS: all three actual boss deaths reveal their rune; free slots, replacement selection, equip/resume, save/reload, existing rune menu, keyboard focus, reduced motion, desktop/mobile/landscape, already-equipped dev rune')

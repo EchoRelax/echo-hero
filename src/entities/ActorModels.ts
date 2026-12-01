@@ -7,6 +7,8 @@ import { GolemModel } from './GolemModel'
 const box = new T.BoxGeometry(1, 1, 1)
 const gem = new T.IcosahedronGeometry(1, 0)
 const orb = new T.SphereGeometry(1, 12, 6)
+const eliteRingGeo = new T.RingGeometry(0.68, 0.88, 28).rotateX(-Math.PI / 2)
+const eliteSparkGeo = new T.OctahedronGeometry(0.11, 0)
 
 function material(color: string) {
   return new T.MeshStandardMaterial({ color, flatShading: true })
@@ -26,7 +28,7 @@ export class EnemyModel {
   static async preload() {
     const loader = new GLTFLoader()
     await Promise.all([GolemModel.preload(), ...[['slime', 'slime'], ['beetle', 'bug'], ['imp', 'chaosbes'], ['wisp', 'stormwisp']].map(async ([kind, file]) => {
-      const asset = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb?v=${kind === 'wisp' ? '4k-2' : kind === 'imp' ? '6k-1' : '3500-1'}`)
+      const asset = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb?v=${kind === 'wisp' ? '4k-3' : kind === 'imp' ? '6k-2' : '3500-1'}`)
       if (kind === 'imp' || kind === 'wisp') {
         const bounds = new T.Box3().setFromObject(asset.scene)
         const center = bounds.getCenter(new T.Vector3())
@@ -43,10 +45,16 @@ export class EnemyModel {
   private skin: T.MeshStandardMaterial
   private importedSkins: T.MeshStandardMaterial[] = []
   private golem?: GolemModel
+  private eliteAura?: T.Group
+  private isElite = false
 
   constructor(private config: EnemyDefinition) {
     this.skin = material(config.color)
     this.root.add(contactShadow(0.52), this.body)
+    if (config.model === 'snowHare' || config.model === 'iceScarab' || config.model === 'snowSpirit') {
+      this.snowCreature(config.model)
+      return
+    }
     if (config.model === 'guardian') {
       this.golem = new GolemModel(1.5, false)
       this.body.add(this.golem.root)
@@ -94,6 +102,37 @@ export class EnemyModel {
     part(this.body, box, face, [0, 0.4, 0.635], [0.19, 0.055, 0.035])
   }
 
+  private snowCreature(kind: 'snowHare' | 'iceScarab' | 'snowSpirit') {
+    this.root.name = kind
+    const dark = material('#334965'), ice = material('#6ac8e5'), light = new T.MeshBasicMaterial({ color: '#adf6ff' })
+    if (kind === 'snowHare') {
+      part(this.body, orb, this.skin, [0, .48, -.22], [.57, .49, .79])
+      part(this.body, orb, this.skin, [0, .77, .49], [.38, .38, .36])
+      part(this.body, orb, this.skin, [0, .52, -.94], [.23, .23, .26])
+      for (const side of [-1, 1]) {
+        part(this.body, gem, this.skin, [side * .24, 1.35, .39], [.16, .61, .15]).rotation.z = -side * .24
+        part(this.body, gem, ice, [side * .25, 1.34, .49], [.068, .43, .075]).rotation.z = -side * .24
+        part(this.body, gem, dark, [side * .2, .83, .77], [.075, .085, .05])
+        part(this.body, orb, this.skin, [side * .38, .14, -.06], [.25, .18, .47])
+      }
+    } else if (kind === 'iceScarab') {
+      part(this.body, orb, dark, [0, .41, .06], [.58, .37, .88])
+      part(this.body, gem, this.skin, [0, .68, -.25], [.76, .59, .91])
+      part(this.body, gem, ice, [0, 1.11, -.48], [.26, .57, .31]).rotation.x = -.25
+      for (const side of [-1, 1]) {
+        part(this.body, gem, light, [side * .21, .49, .77], [.12, .1, .09])
+        for (const z of [-.47, .01, .45]) part(this.body, box, dark, [side * .6, .27, z], [.49, .17, .14]).rotation.z = side * .4
+      }
+    } else {
+      part(this.body, gem, this.skin, [0, 1.16, 0], [.54, .83, .5])
+      part(this.body, gem, dark, [0, 1.36, .37], [.34, .26, .2])
+      for (const side of [-1, 1]) {
+        part(this.body, gem, light, [side * .13, 1.43, .52], [.092, .055, .05])
+        part(this.body, gem, ice, [side * .62, 1.15, -.05], [.26, .64, .25]).rotation.z = side * .42
+      }
+    }
+  }
+
   private variant() {
     const shell = material('#373141')
     const spark = material(this.config.model === 'wisp' ? '#b9f6ff' : '#ffcb81')
@@ -113,16 +152,63 @@ export class EnemyModel {
     }
   }
 
+  setElite(active: boolean) {
+    this.isElite = active
+    if (active && !this.eliteAura) {
+      const aura = new T.Group()
+      const ring = new T.Mesh(
+        eliteRingGeo,
+        new T.MeshBasicMaterial({
+          color: new T.Color('#ffd95a').multiplyScalar(1.45),
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          side: T.DoubleSide,
+          blending: T.AdditiveBlending,
+          toneMapped: false,
+        }),
+      )
+      ring.position.y = 0.055
+      aura.add(ring)
+      const sparkMat = new T.MeshBasicMaterial({
+        color: new T.Color('#fff1a6').multiplyScalar(1.55),
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        toneMapped: false,
+      })
+      for (let i = 0; i < 3; i++) {
+        const spark = new T.Mesh(eliteSparkGeo, sparkMat)
+        const angle = (i / 3) * Math.PI * 2
+        spark.position.set(Math.cos(angle) * 0.78, 0.85 + i * 0.16, Math.sin(angle) * 0.78)
+        aura.add(spark)
+      }
+      this.eliteAura = aura
+      this.root.add(aura)
+    }
+    if (this.eliteAura) this.eliteAura.visible = active
+  }
+
   animate(time: number, moving: boolean, charge: number, hit: number, defeat: number, impact = 0, dt = 0) {
     this.root.visible = defeat < 1
-    this.root.scale.setScalar(1 - defeat)
+    const baseScale = this.isElite ? 1.24 : 1
+    this.root.scale.setScalar((1 - defeat) * baseScale)
+    if (this.eliteAura && this.isElite) {
+      this.eliteAura.rotation.y = time * 1.9
+      const children = this.eliteAura.children
+      for (let i = 1; i < children.length; i++) {
+        children[i].position.y = 0.78 + Math.sin(time * 4.2 + i * 2.1) * 0.22
+        children[i].rotation.y = time * 3.5
+      }
+    }
     if (this.golem) {
       this.golem.animate(time, charge, impact, false, hit > 0, moving, false, dt)
       return
     }
     const pulse = Math.sin(time * (moving ? 13 : 4))
     const beetle = this.config.model === 'beetle'
-    const floating = this.config.model === 'wisp' || this.config.model === 'imp'
+    const floating = this.config.model === 'wisp' || this.config.model === 'imp' || this.config.model === 'snowSpirit'
     this.body.position.y = floating ? 0.21 + pulse * 0.12 : moving ? Math.max(0, pulse) * (beetle ? 0.035 : 0.12) : 0
     this.body.position.z = impact * 0.24 - charge * 0.13
     this.body.rotation.x = impact * 0.27 - charge * 0.18
@@ -130,8 +216,9 @@ export class EnemyModel {
     const bounce = floating ? .02 : beetle ? .025 : .09
     const squash = floating ? .04 : .18
     this.body.scale.set(size * (1 + charge * 0.13), size * (1 + pulse * bounce - charge * squash), size * (1 + charge * 0.13))
-    this.skin.emissive.set(hit > 0 ? '#f38942' : '#000000')
-    for (const skin of this.importedSkins) skin.emissive.set(hit > 0 ? '#f38942' : '#000000')
+    const tint = hit > 0 ? '#f38942' : this.isElite ? '#614308' : '#000000'
+    this.skin.emissive.set(tint)
+    for (const skin of this.importedSkins) skin.emissive.set(tint)
   }
 }
 

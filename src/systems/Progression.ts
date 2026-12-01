@@ -1,5 +1,15 @@
 import { hero, progressionBalance, tieredGain, damageUpgradeGain, upgrades, upgradeKeys, upgradePriceGrowth, type Upgrade } from '../config/balance'
 import { capacityUpgradeGain, talents, talentKeys, type Talent } from '../config/balance'
+import {
+  altarRuneDamageBonus,
+  campWeapon,
+  newCampState,
+  totemPickupBonus,
+  totemSpeedBonus,
+  treasuryCapacityBonus,
+  type CampState,
+} from '../config/camp'
+import { masteryNodes, type MasteryKey, type MasteryRanks } from '../config/mastery'
 
 export interface ProgressData {
   level: number
@@ -9,12 +19,15 @@ export interface ProgressData {
   baseUnlocked: boolean
   milestonePaid: number
   talents: Record<Talent, number>
+  talentsEarned: number
+  legacyTalents?: Partial<Record<Talent, number>>
   upgrades: Record<Upgrade, number>
 }
 
 export const newProgress = (): ProgressData => ({
   level: 1, xp: 0, gold: 0, cargo: 0, baseUnlocked: false, milestonePaid: 0,
   talents: { warrior: 0, resilience: 0, gatherer: 0 },
+  talentsEarned: 0,
   upgrades: Object.fromEntries(upgradeKeys.map(key => [key, 0])) as Record<Upgrade, number>,
 })
 
@@ -24,7 +37,12 @@ export function levelThreshold(level: number) {
 }
 
 export class Progression {
-  constructor(private readonly data: ProgressData) {}
+  constructor(
+    private readonly data: ProgressData,
+    private readonly mastery: MasteryRanks = {},
+    private readonly camp: CampState = newCampState(),
+    private readonly yetiDefeated: () => boolean = () => false,
+  ) {}
   get level() { return this.data.level }
   get xp() { return this.data.xp }
   get nextLevel() { return levelThreshold(this.level) }
@@ -33,7 +51,7 @@ export class Progression {
   get baseUnlocked() { return this.data.baseUnlocked }
   get damageBonus() { return (this.level - 1) * progressionBalance.damagePerLevel + this.talentBonus('warrior') }
   get talentPoints() {
-    return Math.max(0, Math.floor(this.level / progressionBalance.talentInterval) - talentKeys.reduce((total, key) => total + this.data.talents[key], 0))
+    return Math.max(0, this.data.talentsEarned - talentKeys.reduce((total, key) => total + this.data.talents[key], 0))
   }
   talentRank(key: Talent) { return this.data.talents[key] }
   chooseTalent(key: Talent) {
@@ -43,7 +61,9 @@ export class Progression {
   }
 
   private talentBonus(key: Talent, preview?: Talent) {
-    return talents[key].gain * (this.talentRank(key) + (preview === key ? 1 : 0))
+    const legacy = this.data.legacyTalents?.[key] ?? 0
+    const talent = talents[key]
+    return talent.gain * (this.talentRank(key) - legacy + (preview === key ? 1 : 0)) + talent.legacyGain * legacy
   }
 
   addXp(amount: number) {
@@ -53,6 +73,7 @@ export class Progression {
       this.data.xp -= this.nextLevel
       this.data.level++
     }
+    this.data.talentsEarned += this.level - previous
     return this.level > previous
   }
 
@@ -69,6 +90,24 @@ export class Progression {
 
   addGold(amount: number) { this.data.gold += amount }
 
+  spendGold(maxAmount: number) {
+    let remaining = Math.max(0, Math.floor(maxAmount))
+    let spent = 0
+    if (this.data.gold > 0 && remaining > 0) {
+      const fromBank = Math.min(this.data.gold, remaining)
+      this.data.gold -= fromBank
+      spent += fromBank
+      remaining -= fromBank
+    }
+    if (this.data.cargo > 0 && remaining > 0) {
+      const fromCargo = Math.min(this.data.cargo, remaining)
+      this.data.cargo -= fromCargo
+      spent += fromCargo
+      remaining -= fromCargo
+    }
+    return spent
+  }
+
   loadCargo(amount: number) {
     const accepted = Math.min(amount, Math.max(0, this.stat('capacity') - this.cargo))
     this.data.cargo += accepted
@@ -81,6 +120,12 @@ export class Progression {
     this.data.gold += amount
     this.data.cargo = 0
     return amount
+  }
+
+  dropCargo() {
+    const lost = this.data.cargo
+    this.data.cargo = 0
+    return lost
   }
 
   rank(key: Upgrade) { return this.data.upgrades[key] }
@@ -109,7 +154,38 @@ export class Progression {
     return true
   }
 
+  grantUpgrade(key: Upgrade) {
+    if (this.rank(key) >= upgrades[key].limit) return false
+    this.data.upgrades[key]++
+    return true
+  }
+
   stat(key: Upgrade, rank = this.rank(key), previewTalent?: Talent): number {
+    let base = this.baseStat(key, rank, previewTalent)
+    if (key === 'damage') {
+      base = Math.round(base * (1 + campWeapon(this.camp, this.yetiDefeated()).damageBonus))
+    } else if (key === 'capacity') {
+      base += treasuryCapacityBonus(this.camp.levels.treasury)
+    } else if (key === 'runeDamage') {
+      base += altarRuneDamageBonus(this.camp.levels.altar)
+    } else if (key === 'movement') {
+      base *= 1 + totemSpeedBonus(this.camp.levels.totem)
+    } else if (key === 'pickup') {
+      base += totemPickupBonus(this.camp.levels.totem)
+    }
+    const masteryRank = this.mastery[key as MasteryKey] ?? 0
+    if (!masteryRank) return base
+    const bonus = masteryNodes.find(node => node.stat === key)!.gain * masteryRank
+    switch (key) {
+      case 'damage': case 'health': return Math.round(base * (1 + bonus / 100))
+      case 'speed': return base / (1 + bonus / 100)
+      case 'regeneration': return base + bonus
+      case 'criticalDamage': case 'doubleAttack': return base + bonus / 100
+      default: return base * (1 + bonus / 100)
+    }
+  }
+
+  private baseStat(key: Upgrade, rank: number, previewTalent?: Talent): number {
     const gain = upgrades[key].gain * rank
     switch (key) {
       case 'damage': return Math.round((hero.damage + damageUpgradeGain(rank)) * (1 + (this.level - 1) * progressionBalance.damagePerLevel + this.talentBonus('warrior', previewTalent)))
@@ -125,5 +201,5 @@ export class Progression {
     }
   }
 
-  snapshot(): ProgressData { return { ...this.data, upgrades: { ...this.data.upgrades }, talents: { ...this.data.talents } } }
+  snapshot(): ProgressData { return { ...this.data, upgrades: { ...this.data.upgrades }, talents: { ...this.data.talents }, legacyTalents: { ...this.data.legacyTalents } } }
 }

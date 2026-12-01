@@ -3,7 +3,7 @@ import * as T from 'three'
 export class GuideArrow {
   readonly root = new T.Group()
   private markers: T.Mesh[] = []
-  constructor(scene: T.Scene) {
+  constructor(scene: T.Object3D) {
     const shape = new T.Shape()
     shape.moveTo(0, .45); shape.lineTo(-.34, -.12); shape.lineTo(-.12, -.04)
     shape.lineTo(-.12, -.38); shape.lineTo(.12, -.38); shape.lineTo(.12, -.04)

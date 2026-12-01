@@ -27,6 +27,7 @@ export class SettingsMenu {
       <label class="setting-row"><span>Language</span><select class="language-choice" aria-label="Language"><option value="ru">Русский (RU)</option><option value="en">English (EN)</option></select></label>
       <label class="setting-row"><span>Sound enabled</span><input class="sound-enabled" type="checkbox"></label>
       <label class="setting-row volume-row"><span>Master volume <output></output></span><input type="range" min="0" max="100" step="1" data-volume="master"></label>
+      <label class="setting-row volume-row"><span>Music volume <output></output></span><input type="range" min="0" max="100" step="1" data-volume="music"></label>
       <label class="setting-row volume-row"><span>Sound effects <output></output></span><input type="range" min="0" max="100" step="1" data-volume="effects"></label>
       <label class="setting-row"><span>Graphics quality</span><select class="graphics-quality" aria-label="Graphics quality"><option value="auto">Auto</option><option value="low">Low</option><option value="high">High</option></select></label>
       <p class="settings-help">Low uses a lighter render resolution. High gives a sharper picture. Changes apply immediately.</p>
@@ -43,6 +44,7 @@ export class SettingsMenu {
     language.value = settings.language
     language.addEventListener('change', () => {
       settings.language = language.value as Language
+      settings.languageManual = true
       setLanguage(settings.language)
       changed()
     })
@@ -50,7 +52,7 @@ export class SettingsMenu {
     enabled.checked = !settings.muted
     enabled.addEventListener('change', () => { settings.muted = !enabled.checked; changed() })
     this.overlay.querySelectorAll<HTMLInputElement>('[data-volume]').forEach(input => {
-      const key = input.dataset.volume as 'master' | 'effects'
+      const key = input.dataset.volume as 'master' | 'music' | 'effects'
       const output = input.closest('label')!.querySelector('output')!
       input.value = String(Math.round(settings[key] * 100))
       output.value = t`${input.value}%`

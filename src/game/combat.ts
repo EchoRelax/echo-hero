@@ -32,6 +32,11 @@ export class Health {
     this.current += maximum - this.maximum
     this.maximum = maximum
   }
+
+  setMax(maximum: number) {
+    this.maximum = maximum
+    this.current = maximum
+  }
 }
 
 export class AutoAttack {

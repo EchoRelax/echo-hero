@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 const require=createRequire(join(process.env.TEMP,'echo-hero-qa','package.json'))
 const {chromium}=require('playwright')
 const browser=await chromium.launch({headless:true,channel:'msedge'})
-const save=(level,gold)=>JSON.stringify({version:6,progress:{level,xp:0,gold,cargo:0,baseUnlocked:true,milestonePaid:Math.floor(level/5),talents:{warrior:0,resilience:0,gatherer:0},upgrades:{damage:1,health:0,speed:0,pickup:0}},defeatedBosses:[],slots:[null,null],quests:{completed:0,kills:{valley:0,canyon:0,ruins:0},visited:['valley']},hunt:{campKills:{},firstBossSeconds:12}})
+const save=(level,gold)=>JSON.stringify({version:6,progress:{level,xp:0,gold,cargo:0,baseUnlocked:true,milestonePaid:Math.floor(level/5),talents:{warrior:Math.floor(level/5),resilience:0,gatherer:0},upgrades:{damage:1,health:0,speed:0,pickup:0}},defeatedBosses:[],slots:[null,null],quests:{completed:0,kills:{valley:0,canyon:0,ruins:0},visited:['valley']},hunt:{campKills:{},firstBossSeconds:12}})
 
 // Isolated SDK fixture; never connects to a player account or production data.
 async function fixture(options={}){
@@ -21,6 +21,16 @@ async function fixture(options={}){
     getItem(key){if(options.readError)throw Error('dataModuleDisabled');return window.sdkData[key]??null},
     setItem(key,value){if(window.failWrites)throw Error('Data quota');window.sdkData[key]=value;persist()},
     removeItem(key){if(window.failWrites)throw Error('Data quota');delete window.sdkData[key];persist()},
+   },
+   ad:options.noAds?undefined:{
+    requestAd(type,callbacks){
+     window.sdkEvents.push('ad:'+type)
+     setTimeout(()=>{
+      if(window.failAds){callbacks?.adError?.(new Error('unfilled'),{reason:'unfilled'});return}
+      callbacks?.adStarted?.()
+      setTimeout(()=>callbacks?.adFinished?.(),20)
+     },10)
+    },
    },
    game:{settings:{muteAudio:true},addSettingsChangeListener(listener){window.platformSettingsListener=listener},loadingStart(){window.sdkEvents.push('loadingStart')},loadingStop(){window.sdkEvents.push('loadingStop')},gameplayStart(){window.sdkEvents.push('gameplayStart')},gameplayStop(){window.sdkEvents.push('gameplayStop')},happytime(){window.sdkEvents.push('happytime')},reportGameCompletedPercentage(value){window.sdkEvents.push('progress:'+value)}},
    user:{systemInfo:{locale:'en-US'},addAuthListener(listener){window.authListener=listener}},
@@ -39,7 +49,6 @@ assert.equal(await page.locator('.level').textContent(),'5')
 assert.equal(await page.locator('.wallet strong').textContent(),'200')
 assert.equal(await page.locator('html').getAttribute('lang'),'en')
 await page.locator('.open-upgrades').click()
-await page.locator('.talent-toggle').click();await page.locator('.talent-toggle').click()
 await page.locator('.close-upgrades').click()
 assert.deepEqual((await page.evaluate(()=>window.sdkEvents)).slice(-2),['gameplayStop','gameplayStart'])
 const beforeFocus=await page.evaluate(()=>window.sdkEvents.length)
@@ -70,12 +79,12 @@ assert(await page.locator('.save-status').isVisible())
 assert.equal(await page.evaluate(()=>window.sdkData['echo-hunt-progress']),cloudBefore)
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('echo-hunt-progress')).progress.gold),7)
 await page.evaluate(()=>window.failWrites=false)
-const protectedWrite=await page.evaluate(async()=>{
- const {gameStorage}=await import('/src/platform/CrazyGames.ts')
- window.authListener()
- try{gameStorage.setItem('echo-hunt-progress','bad');return false}catch{return true}
-})
-assert(protectedWrite)
+const settingsBefore=await page.evaluate(()=>window.sdkData['echo-hunt-settings'])
+await page.evaluate(()=>window.authListener())
+await page.locator('.close-upgrades').click()
+await page.locator('.open-settings').click()
+await page.locator('.language-choice').selectOption('en')
+assert.equal(await page.evaluate(()=>window.sdkData['echo-hunt-settings']),settingsBefore)
 assert.equal(await page.evaluate(()=>window.sdkData['echo-hunt-progress']),cloudBefore)
 assert.deepEqual(errors,[])
 await context.close()
@@ -95,6 +104,14 @@ assert.equal(await migrated.page.evaluate(()=>JSON.parse(localStorage.getItem('e
 await migrated.context.close()
 console.log('One-time migration and reset without stale-save resurrection passed')
 
+const glacierUnlocked=JSON.parse(save(3,79))
+glacierUnlocked.defeatedBosses=['rootGuardian','ashGolem','stormLord']
+const endgame=await fixture({cloud:{'echo-hunt-progress':JSON.stringify(glacierUnlocked)}})
+await endgame.page.locator('.open-upgrades').waitFor()
+assert((await endgame.page.evaluate(()=>window.sdkEvents)).includes('progress:75'))
+await endgame.context.close()
+console.log('Boss completion includes the glacier encounter')
+
 for(const options of [{readError:true},{initError:true}]){
  const failed=await fixture(options)
  await failed.page.waitForFunction(()=>{const text=document.querySelector('.startup-error h1')?.textContent??'';return text.includes('could not start')||text.includes('Не удалось')})
@@ -109,7 +126,34 @@ console.log('Init and Data read failures cannot start a blank run or overwrite s
 const disabled=await fixture({disabled:true})
 await disabled.page.locator('.open-upgrades').waitFor()
 assert.equal(await disabled.page.locator('.wallet strong').textContent(),'7')
+assert.equal(await disabled.page.locator('.ad-boost').isVisible(),false)
+await disabled.page.locator('.open-upgrades').click()
+assert.equal(await disabled.page.locator('.upgrade-buy.ad-upgrade').count(),0)
 assert.deepEqual(await disabled.page.evaluate(()=>window.sdkEvents),['init'])
 await disabled.context.close()
-console.log('Disabled SDK uses standalone storage without portal calls')
+console.log('Disabled SDK uses standalone storage without portal calls or ad buttons')
+
+const ads=await fixture({cloud:{'echo-hunt-progress':save(5,10)}})
+await ads.page.locator('.ad-boost').waitFor()
+assert.equal(await ads.page.locator('.ad-boost').isVisible(),true)
+await ads.page.evaluate(()=>window.failAds=true)
+await ads.page.locator('.ad-boost').click()
+await ads.page.locator('.ad-notice').waitFor()
+assert.equal(await ads.page.locator('.ad-boost').isDisabled(),false)
+await ads.page.evaluate(()=>window.failAds=false)
+await ads.page.locator('.ad-boost').click()
+await ads.page.waitForFunction(()=>document.querySelector('.ad-boost')?.classList.contains('active'))
+assert.match(await ads.page.locator('.ad-boost').textContent(),/2×\s*3:00|2×\s*2:5\d/)
+assert((await ads.page.evaluate(()=>JSON.parse(window.sdkData['echo-hunt-progress']).boostSeconds))>170)
+await ads.page.locator('.open-upgrades').click()
+const speedBtn=ads.page.locator('[data-upgrade="speed"] button')
+assert.equal(await speedBtn.evaluate(n=>n.classList.contains('ad-upgrade')),true)
+assert.equal(await speedBtn.isDisabled(),false)
+await speedBtn.click()
+await ads.page.waitForFunction(()=>JSON.parse(window.sdkData['echo-hunt-progress']).progress.upgrades.speed===1)
+assert.equal(await ads.page.evaluate(()=>JSON.parse(window.sdkData['echo-hunt-progress']).progress.gold),10)
+assert((await ads.page.evaluate(()=>window.sdkEvents)).includes('ad:rewarded'))
+assert.deepEqual(ads.errors,[])
+await ads.context.close()
+console.log('Rewarded boost, free upgrade ad, and adError fallback passed')
 await browser.close()

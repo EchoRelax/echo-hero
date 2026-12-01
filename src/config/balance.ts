@@ -10,7 +10,7 @@ export const hero = {
 
 export interface EnemyDefinition {
   name: string
-  model: 'slime' | 'beetle' | 'imp' | 'guardian' | 'wisp'
+  model: 'slime' | 'beetle' | 'imp' | 'guardian' | 'wisp' | 'snowHare' | 'iceScarab' | 'snowSpirit'
   color: string
   health: number
   damage: number
@@ -78,9 +78,9 @@ export const progressionBalance = {
 }
 
 export const talents = {
-  warrior: { label: 'Warrior', stat: 'damage', gain: 0.03 },
-  resilience: { label: 'Resilience', stat: 'health', gain: 0.05 },
-  gatherer: { label: 'Gatherer', stat: 'capacity', gain: 0.08 },
+  warrior: { label: 'Warrior', stat: 'damage', gain: 0.02, legacyGain: 0.03 },
+  resilience: { label: 'Resilience', stat: 'health', gain: 0.025, legacyGain: 0.05 },
+  gatherer: { label: 'Gatherer', stat: 'capacity', gain: 0.08, legacyGain: 0.08 },
 } as const
 export type Talent = keyof typeof talents
 export const talentKeys = Object.keys(talents) as Talent[]

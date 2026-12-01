@@ -6,6 +6,10 @@ import { HeroModel, type HeroPose } from './HeroModel'
 
 const swingLength = 0.50
 const contactTime = 0.245
+const dashDuration = 0.21
+const dashCooldownMax = 1.85
+const dashInvulnDuration = 0.27
+const dashSpeedFactor = 3.25
 
 export class Player {
   readonly model = new HeroModel()
@@ -17,6 +21,11 @@ export class Player {
   private moving = false
   private velocity = new Vector3()
   private hurt = 0
+  private dashTime = 0
+  private dashCooldown = 0
+  private dashCooldownTotal = dashCooldownMax
+  private invulnTime = 0
+  private dashDir = new Vector3(0, 0, -1)
 
   constructor(maxHealth: number) {
     this.health = new Health(maxHealth)
@@ -29,10 +38,17 @@ export class Player {
   reset(checkpoint: number) {
     this.position.set(0, 0, checkpoint)
     this.model.root.rotation.y = Math.PI
+    this.revive()
+  }
+
+  revive() {
     this.health.restore()
     this.attack.reset()
     this.strike = swingLength
     this.hurt = 0
+    this.dashTime = 0
+    this.dashCooldown = 0
+    this.invulnTime = 0
     this.reverse = true
     this.moving = false
     this.velocity.set(0, 0, 0)
@@ -40,9 +56,41 @@ export class Player {
     this.updateModel(0, 0, new Vector3())
   }
 
+  get dashing() { return this.dashTime > 0 }
+  get invulnerable() { return this.invulnTime > 0 }
+  get dashCooldownRatio() { return this.dashCooldown <= 0 ? 0 : Math.min(1, this.dashCooldown / this.dashCooldownTotal) }
+  get dashYaw() { return Math.atan2(this.dashDir.x, this.dashDir.z) }
+
+  tryDash(direction: Vector3, cooldownMult = 1) {
+    if (!this.health.alive || this.dashCooldown > 0 || this.dashTime > 0) return false
+    if (direction.lengthSq() > 0.01) {
+      this.dashDir.copy(direction).normalize()
+    } else {
+      const yaw = this.model.root.rotation.y
+      this.dashDir.set(Math.sin(yaw), 0, Math.cos(yaw)).normalize()
+    }
+    this.dashTime = dashDuration
+    this.dashCooldownTotal = Math.max(0.6, dashCooldownMax * cooldownMult)
+    this.dashCooldown = this.dashCooldownTotal
+    this.invulnTime = dashInvulnDuration
+    this.model.root.rotation.y = this.dashYaw
+    return true
+  }
+
   move(world: World, direction: Vector3, dt: number, speed = hero.speed) {
+    if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt)
+    if (this.invulnTime > 0) this.invulnTime = Math.max(0, this.invulnTime - dt)
     const { x, z } = this.position
-    if (this.health.alive) world.move(this.position, direction.x * speed * dt, direction.z * speed * dt, 0.32)
+    if (this.health.alive) {
+      if (this.dashTime > 0) {
+        const progress = 1 - this.dashTime / dashDuration
+        const boost = dashSpeedFactor * (1.32 - 0.52 * progress)
+        this.dashTime = Math.max(0, this.dashTime - dt)
+        world.move(this.position, this.dashDir.x * speed * boost * dt, this.dashDir.z * speed * boost * dt, 0.32)
+      } else {
+        world.move(this.position, direction.x * speed * dt, direction.z * speed * dt, 0.32)
+      }
+    }
     this.velocity.set(this.position.x - x, 0, this.position.z - z).divideScalar(Math.max(dt, 0.00001))
     this.moving = this.velocity.lengthSq() > 0.0001
   }

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { applyWindSway } from './WorldShaders'
 
 const bark = ['#795039', '#966342', '#ae7750', '#6b4534']
 const foliage = ['#ed6324', '#ff8330', '#d94a19', '#fba13f', '#bb3b19']
@@ -98,11 +99,17 @@ export function treeGeometry(variant: number) {
 
 export function stylizedTrees(placements: { x: number; z: number; scale: number; angle: number }[]) {
   const group = new T.Group()
-  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: T.DoubleSide })
+  const material = applyWindSway(
+    new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true, side: T.DoubleSide }),
+    0.052,
+    1.45,
+  )
   const transform = new T.Object3D()
   for (let variant = 0; variant < 3; variant++) {
     const instances = placements.filter((_, i) => i % 3 === variant)
     const batch = new T.InstancedMesh(treeGeometry(variant), material, instances.length)
+    batch.castShadow = true
+    batch.receiveShadow = true
     for (const [i, p] of instances.entries()) {
       transform.position.set(p.x, 0, p.z)
       transform.rotation.set(0, p.angle, 0)

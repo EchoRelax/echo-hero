@@ -4,14 +4,20 @@ export class RootBurst {
   private root = new T.Group()
   private spikes = new T.Group()
   private ring = new T.Mesh(
-    new T.RingGeometry(0.78, 1, 30),
-    new T.MeshBasicMaterial({ color: '#c6fb82', transparent: true, depthWrite: false }),
+    new T.RingGeometry(0.74, 1, 32),
+    new T.MeshBasicMaterial({
+      color: new T.Color('#c6fb82').multiplyScalar(1.4),
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      toneMapped: false,
+    }),
   )
   private life = 0
 
-  constructor(scene: T.Scene, private radius: number) {
-    const spike = new T.ConeGeometry(0.23, 1.22, 5)
-    const bark = new T.MeshStandardMaterial({ color: '#9bba52', emissive: '#48672a', emissiveIntensity: 0.85, flatShading: true })
+  constructor(scene: T.Object3D, private radius: number) {
+    const spike = new T.ConeGeometry(0.24, 1.35, 5)
+    const bark = new T.MeshStandardMaterial({ color: '#9ed952', emissive: '#5ca328', emissiveIntensity: 1.15, flatShading: true })
     for (let i = 0; i < 9; i++) {
       const angle = i * Math.PI * 2 / 9
       const distance = radius * (0.18 + (i % 3) * 0.25)

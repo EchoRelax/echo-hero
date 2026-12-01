@@ -7,8 +7,13 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "dev:crazygames": "vite --mode crazygames",
+    "build:crazygames:basic": "tsc --noEmit && vite build --mode crazygames-basic --outDir dist-crazygames-basic",
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames --outDir dist-crazygames",
+    "preview:crazygames:basic": "vite preview --outDir dist-crazygames-basic",
     "preview:crazygames": "vite preview --outDir dist-crazygames",
+    "dev:yandex": "vite --mode yandex",
+    "build:yandex": "tsc --noEmit && vite build --mode yandex --outDir dist-yandex",
+    "preview:yandex": "vite preview --outDir dist-yandex",
     "preview": "vite preview"
   },
   "dependencies": {

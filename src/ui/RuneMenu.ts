@@ -1,5 +1,6 @@
 import { t, localize } from '../i18n'
 import { bosses, type BossId } from '../config/bosses'
+import { frostYeti } from '../config/glacier'
 import { runeIds, runes, synergies, synergyFor, type RuneId, type RuneSlots } from '../config/runes'
 
 import { closeIcon, cartoonRuneIcons } from './CartoonIcons'
@@ -39,7 +40,7 @@ export class RuneMenu {
       const row = document.createElement('div')
       row.className = 'rune-card'
       row.innerHTML = `<div class="rune-sigil" style="color:${runes[id].color}">${runeIcons[id]}</div>
-        <div class="rune-detail"><strong>${runes[id].name}</strong><p>${runes[id].description}</p><small></small></div>
+        <div class="rune-detail"><strong>${runes[id].name}</strong><p>${runes[id].description}</p><p class="rune-dash-note">${runes[id].dashDescription}</p><small></small></div>
         <div class="rune-actions"><button type="button"></button><button type="button"></button></div>`
       this.overlay.querySelector('.rune-list')!.append(row)
       const buttons = Array.from(row.querySelectorAll('button'))
@@ -51,16 +52,25 @@ export class RuneMenu {
     localize(this.overlay)
   }
 
-  update(defeated: ReadonlySet<BossId>, slots: RuneSlots) {
+  update(unlockedRunes: ReadonlySet<RuneId>, slots: RuneSlots) {
     const synergy = synergyFor(slots)
     this.combo.textContent = synergy
       ? t`${synergies[synergy].name} · ${synergies[synergy].description}`
       : t("Equip two different runes to activate a combination.")
     for (const { id, status, buttons } of this.rows) {
       const rune = runes[id]
-      const unlocked = defeated.has(rune.unlock)
+      const unlocked = unlockedRunes.has(id)
       const active = slots.indexOf(id)
-      status.textContent = unlocked ? (active < 0 ? t("Unlocked") : t`Equipped · Slot ${active + 1}`) : t`Locked · Defeat ${bosses[rune.unlock].name}`
+      let lockText = ''
+      if (!unlocked) {
+        if (rune.unlock === 'altar') {
+          lockText = t('Locked · Build Rune Altar in camp')
+        } else {
+          const boss = rune.unlock === 'frostYeti' ? frostYeti : bosses[rune.unlock]
+          lockText = t`Locked · Defeat ${boss.name}`
+        }
+      }
+      status.textContent = unlocked ? (active < 0 ? t("Unlocked") : t`Equipped · Slot ${active + 1}`) : lockText
       buttons.forEach((button, slot) => {
         const selected = slot === active
         button.disabled = !unlocked

@@ -1,12 +1,19 @@
 import type { Settings } from '../systems/Settings'
 import { soundCues, type Sound } from './SoundBank'
-import { crazyGames } from '../platform/CrazyGames'
+import { platform } from '../platform'
 export type { Sound } from './SoundBank'
+
+const bgmPath = 'audio/archipelago-dawn.mp3'
+const bgmTrim = 0.5
 
 /** Plays licensed local recordings. No oscillators or procedural audio fallback. */
 export class AudioSystem {
   private context?: AudioContext
   private master?: GainNode
+  private musicGain?: GainNode
+  private bgm?: HTMLAudioElement
+  private bgmRouted = false
+  private unlocked = false
   private buffers = new Map<string, AudioBuffer>()
   private downloads = new Map<string, Promise<ArrayBuffer | undefined>>()
   private decoding = new Map<string, Promise<void>>()
@@ -20,7 +27,7 @@ export class AudioSystem {
   private suspended = false
 
   constructor(private settings: Settings) {
-    crazyGames.onAudioChanged(muted => { this.platformMuted = muted; this.apply(this.settings) })
+    platform.onAudioChanged(muted => { this.platformMuted = muted; this.apply(this.settings) })
     // Fetch without creating an AudioContext or blocking the first playable frame.
     for (const cue of Object.values(soundCues)) {
       for (const file of cue.files) this.download(file)
@@ -46,11 +53,56 @@ export class AudioSystem {
         limiter.knee.value = 8
         limiter.ratio.value = 5
         this.master.connect(limiter).connect(this.context.destination)
+        this.initMusic(this.context)
         this.apply(this.settings)
         for (const file of this.downloads.keys()) void this.decode(file)
       }
       if (this.context.state === 'suspended') await this.context.resume()
+      this.unlocked = true
+      this.syncMusic()
     } catch (error) { console.warn('Audio unavailable', error); this.available = false }
+  }
+
+  private initMusic(context: AudioContext) {
+    if (this.bgm) return
+    const bgm = new Audio(`${import.meta.env.BASE_URL}${bgmPath}`)
+    bgm.loop = true
+    bgm.preload = 'auto'
+    bgm.crossOrigin = 'anonymous'
+    this.bgm = bgm
+    try {
+      const source = context.createMediaElementSource(bgm)
+      const gain = context.createGain()
+      gain.gain.value = 0
+      source.connect(gain).connect(context.destination)
+      this.musicGain = gain
+      this.bgmRouted = true
+    } catch (error) {
+      console.warn('Music routing fallback', error)
+      this.bgmRouted = false
+    }
+  }
+
+  private musicVolume() {
+    const silenced = this.settings.muted || this.hidden || this.platformMuted || this.suspended
+    if (silenced) return 0
+    return this.settings.master * (this.settings.music ?? 0.3) * bgmTrim
+  }
+
+  private syncMusic() {
+    const bgm = this.bgm
+    if (!bgm) return
+    const volume = this.musicVolume()
+    if (this.bgmRouted && this.musicGain && this.context) {
+      this.musicGain.gain.setTargetAtTime(volume, this.context.currentTime, volume === 0 ? 0.02 : 0.12)
+    } else {
+      bgm.volume = volume
+    }
+    if (volume === 0) {
+      if (!bgm.paused) bgm.pause()
+      return
+    }
+    if (this.unlocked && bgm.paused) void bgm.play().catch(() => {})
   }
 
   private download(file: string) {
@@ -79,9 +131,11 @@ export class AudioSystem {
 
   apply(settings: Settings) {
     this.settings = settings
-    if (!this.context || !this.master) return
-    this.master.gain.setTargetAtTime(settings.muted || this.hidden || this.platformMuted || this.suspended ? 0 : settings.master * settings.effects, this.context.currentTime, 0.025)
+    if (this.context && this.master) {
+      this.master.gain.setTargetAtTime(settings.muted || this.hidden || this.platformMuted || this.suspended ? 0 : settings.master * settings.effects, this.context.currentTime, 0.025)
+    }
     if (settings.muted || this.platformMuted || this.suspended) this.stop()
+    this.syncMusic()
   }
 
   setSuspended(suspended: boolean) {

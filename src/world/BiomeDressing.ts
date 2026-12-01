@@ -224,6 +224,57 @@ function shatteredConduit(b: Dressing) {
   b.add(new T.CylinderGeometry(.24, .3, 2.2, 6), '#766a87', [1.8, .3, -1.1], [1, 1, 1], [0, .6, Math.PI / 2])
 }
 
+function druidCircle(b: Dressing) {
+  b.patch('#6d9c4b', 3.1)
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.25
+    const h = 0.85 + (i % 3) * 0.42
+    b.box(i % 2 ? '#8b9480' : '#768273', [Math.cos(a) * 1.75, h * 0.5, Math.sin(a) * 1.75], [0.58, h, 0.44], -a)
+    if (i % 2 === 0) b.add(new T.BoxGeometry(0.12, 0.36, 0.04), '#7cf5b5', [Math.cos(a) * 1.5, h * 0.58, Math.sin(a) * 1.5], [1, 1, 1], [0, -a, 0], 'glow')
+    b.solid(Math.cos(a) * 1.75, Math.sin(a) * 1.75, 0.45)
+  }
+  b.add(new T.CylinderGeometry(0.55, 0.72, 0.35, 7), '#98a18b', [0, 0.18, 0])
+}
+
+function overgrownArch(b: Dressing) {
+  b.patch('#72a34e', 2.8)
+  for (const side of [-1, 1]) {
+    b.box('#878f7d', [side * 1.35, 1.15, 0], [0.56, 2.3, 0.6], 0, side * -0.05)
+    b.rock('#54873e', [side * 1.3, 2.2, 0.15], [0.48, 0.32, 0.44])
+    b.solid(side * 1.35, 0, 0.46)
+  }
+  b.box('#98a08a', [0, 2.35, 0], [3.2, 0.36, 0.68], 0, 0.04)
+  b.rock('#6ba346', [-0.4, 2.55, 0.1], [0.65, 0.26, 0.48])
+}
+
+function berryBush(b: Dressing, seed: number) {
+  const greens = ['#4e8c40', '#5fa346', '#3f7836']
+  const berries = ['#ff6f61', '#ffd659', '#f79ad3']
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7 + seed
+    const r = 0.26 + (i % 2) * 0.16
+    b.rock(greens[(seed + i) % greens.length], [Math.cos(a) * 0.36, 0.32 + (i % 2) * 0.12, Math.sin(a) * 0.36], [r * 1.35, r * 1.05, r * 1.25])
+  }
+  const berry = berries[seed % berries.length]
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.2 + seed
+    b.rock(berry, [Math.cos(a) * 0.52, 0.48 + (i % 2) * 0.14, Math.sin(a) * 0.52], [0.09, 0.09, 0.09])
+  }
+}
+
+function wildflowerPatch(b: Dressing, seed: number) {
+  const petals = ['#ffe478', '#ff9494', '#e8f7c3', '#a6e4ff']
+  const petal = petals[seed % petals.length]
+  for (let i = 0; i < 3; i++) {
+    const ox = (i - 1) * 0.22
+    const oz = ((i + seed) % 2 ? 0.16 : -0.14)
+    b.add(new T.ConeGeometry(0.08, 0.34, 4), '#558c3b', [ox, 0.17, oz], [1, 1, 1], [0.1, i + seed, 0.12])
+    if (i !== 1 || seed % 2 === 0) {
+      b.rock(petal, [ox, 0.36, oz], [0.09, 0.06, 0.09])
+    }
+  }
+}
+
 function segmentDistance(x: number, z: number, a: { x: number; z: number }, b: { x: number; z: number }) {
   const dx = b.x - a.x, dz = b.z - a.z
   const t = T.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / Math.max(.001, dx * dx + dz * dz), 0, 1)
@@ -232,14 +283,14 @@ function segmentDistance(x: number, z: number, a: { x: number; z: number }, b: {
 
 export function biomeDressing(scene: T.Scene, zone: Zone, shadows: Pick<SceneryShadows, 'cast'>,
   blocked: (x: number, z: number, radius: number) => boolean, block: (x: number, z: number, radius: number) => void) {
-  if (zone.id === 'valley') return
-  const cold = zone.id === 'ruins', b = new Dressing(cold ? '#716096' : '#b37555', block)
+  const valley = zone.id === 'valley'
+  const cold = zone.id === 'ruins', b = new Dressing(valley ? '#81ac55' : cold ? '#716096' : '#b37555', block)
   const boss = zonePoint(zone, 0, zone.arena), localCamps = camps.filter(c => c.zone === zone.id)
   const route = [radialPoint(zone, 0, 10), ...localCamps, boss]
   const occupied: { x: number; z: number; radius: number }[] = []
   const allowed = (x: number, z: number, reach: number, solid: boolean) => {
     if (!insideZone(x, z, zone, reach + 1.4) || Math.hypot(x, z) < 16 + reach || Math.hypot(x - boss.x, z - boss.z) < 9 + reach) return false
-    if (localCamps.some(c => Math.hypot(x - c.x, z - c.z) < 6.7 + reach)) return false
+    if (localCamps.some(c => Math.hypot(x - c.x, z - c.z) < 6.4 + reach)) return false
     if (localCamps.some(c => campOffsets.slice(0, c.species.length).some(([dx, dz]) => Math.hypot(x - c.x - dx, z - c.z - dz) < reach + 1.5))) return false
     if (route.slice(1).some((p, i) => segmentDistance(x, z, route[i], p) < reach + (solid ? 1.7 : .65))) return false
     return !blocked(x, z, reach) && !occupied.some(p => Math.hypot(x - p.x, z - p.z) < reach + p.radius + .35)
@@ -254,12 +305,15 @@ export function biomeDressing(scene: T.Scene, zone: Zone, shadows: Pick<SceneryS
   for (let depth = 20; depth <= 55; depth += 7) for (const side of [-25, -17, -8, 7, 17, 25]) candidates.push([side, depth])
   let major = 0
   for (const [side, depth] of candidates) {
-    if (major >= 6) break
-    const p = radialPoint(zone, side, depth), reach = cold ? 3.0 : 3.2
+    if (major >= (valley ? 5 : 6)) break
+    const p = radialPoint(zone, side, depth), reach = valley ? 2.9 : cold ? 3.0 : 3.2
     if (!allowed(p.x, p.z, reach, true)) continue
-    const kind = cold ? ['observatory', 'broken-arch', 'shattered-conduit'][major % 3] : major % 2 === 0 ? 'ribcage' : 'horned-skull'
+    const kind = valley ? (major % 2 === 0 ? 'druid-circle' : 'overgrown-arch')
+      : cold ? ['observatory', 'broken-arch', 'shattered-conduit'][major % 3]
+      : major % 2 === 0 ? 'ribcage' : 'horned-skull'
     place(kind, p, reach, zone.angle + major * .63, () => {
-      if (cold) [observatory, brokenArch, shatteredConduit][major % 3](b)
+      if (valley) (major % 2 === 0 ? druidCircle : overgrownArch)(b)
+      else if (cold) [observatory, brokenArch, shatteredConduit][major % 3](b)
       else if (major % 2 === 0) ribcage(b)
       else { b.patch('#94745b', 3.2);skull(b, -.2, .1, 1.5);b.beam([1, .16, 1.2], [2.3, .12, 1.7], .14, bone) }
     })
@@ -268,16 +322,17 @@ export function biomeDressing(scene: T.Scene, zone: Zone, shadows: Pick<SceneryS
   const [start, end] = sectorAngles(zone)
   let medium = 0
   for (let i = 0; i < 240; i++) {
-    if (medium >= 40) break
+    if (medium >= (valley ? 36 : 40)) break
     const angle = start + .04 + ((i * 137 + 41) % 997) / 997 * (end - start - .08)
     const radius = 18 + ((i * 263 + 17) % 991) / 991 * 46
     const p = { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius }
-    const tree = i % 3 === 0, scar = cold && !tree && i % 5 === 0, reach = tree ? 1.35 : 1.15
-    const solid = tree || cold && !scar
+    const tree = !valley && i % 3 === 0, scar = cold && !tree && i % 5 === 0, reach = valley ? 0.95 : tree ? 1.35 : 1.15
+    const solid = valley ? i % 3 === 0 : (tree || cold && !scar)
     if (!allowed(p.x, p.z, reach, solid)) continue
-    const kind = tree ? 'dead-tree' : scar ? 'lightning-scar' : cold ? 'crystal-bed' : 'bone-scatter'
+    const kind = valley ? 'berry-bush' : tree ? 'dead-tree' : scar ? 'lightning-scar' : cold ? 'crystal-bed' : 'bone-scatter'
     place(kind, p, reach, i * 1.39, () => {
-      if (tree) deadTree(b, .75 + i % 4 * .12, cold)
+      if (valley) berryBush(b, i)
+      else if (tree) deadTree(b, .75 + i % 4 * .12, cold)
       else if (scar) lightningScar(b)
       else if (cold) crystalBed(b, i)
       else boneScatter(b, i)
@@ -290,10 +345,10 @@ export function biomeDressing(scene: T.Scene, zone: Zone, shadows: Pick<SceneryS
     const radius = 16 + ((i * 157 + 53) % 1013) / 1013 * 49
     const p = { x: Math.cos(angle) * radius, z: Math.sin(angle) * radius }
     if (!allowed(p.x, p.z, .38, false)) continue
-    place(cold ? 'frost-reeds' : i % 3 ? 'dry-grass' : 'ash-agave', p, .38, i * .71,
-      () => foliage(b, i, cold, !cold && i % 3 !== 0), false)
+    place(valley ? 'wildflower' : cold ? 'frost-reeds' : i % 3 ? 'dry-grass' : 'ash-agave', p, .38, i * .71,
+      () => valley ? wildflowerPatch(b, i) : foliage(b, i, cold, !cold && i % 3 !== 0), false)
     plants++
-    if (plants >= 150) break
+    if (plants >= (valley ? 140 : 150)) break
   }
   b.finish(scene, zone)
 }

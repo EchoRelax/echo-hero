@@ -10,6 +10,7 @@ export class GroundWarning {
   private roots?: T.Group
   private rootsLife = 0
   private erupted = false
+  private crystals?: T.Group
 
   constructor(readonly attack: BossAttack) {
     this.fill = new T.MeshBasicMaterial({ color: '#fd632c', transparent: true, depthWrite: false })
@@ -39,6 +40,22 @@ export class GroundWarning {
       edge(attack.width, 0.08, 0, attack.length)
     }
     this.root.visible = false
+    if (attack.ice) {
+      this.outline.color.set('#e3fbff')
+      this.fill.color.set('#43b7f1')
+      this.crystals = new T.Group()
+      const geometry = new T.ConeGeometry(.47, 1.8, 5)
+      const surface = new T.MeshStandardMaterial({ color: '#92e7ff', flatShading: true, emissive: '#244567', emissiveIntensity: .7 })
+      for (let i = 0; i < 7; i++) {
+        const crystal = new T.Mesh(geometry, surface)
+        if (attack.kind === 'line') crystal.position.set(Math.sin(i * 4) * attack.width * .21, .6, (i + 1) * attack.length / 8)
+        else crystal.position.set(Math.cos(i * 2.4) * attack.radius * .56, .65, Math.sin(i * 2.4) * attack.radius * .56)
+        crystal.rotation.z = Math.sin(i * 2) * .36
+        this.crystals.add(crystal)
+      }
+      this.crystals.visible = false
+      this.rootEffects.add(this.crystals)
+    }
     if (attack.roots && attack.kind === 'line') {
       this.roots = new T.Group()
       for (let i = 0; i < 5; i++) {
@@ -66,7 +83,7 @@ export class GroundWarning {
     this.root.visible = true
     this.fill.opacity = impact > 0 ? impact * 0.8 : 0.2 + progress * 0.35
     this.outline.opacity = impact > 0 ? impact : 0.72 + progress * 0.28
-    if (this.roots) {
+    if (this.roots || this.crystals) {
       if (impact > 0 && !this.erupted) {
         this.erupted = true
         this.rootsLife = 2.4
@@ -76,19 +93,23 @@ export class GroundWarning {
   }
 
   update(dt: number) {
-    if (!this.roots) return
+    if (!this.roots && !this.crystals) return
     this.rootsLife = Math.max(0, this.rootsLife - dt)
-    this.roots.visible = this.rootsLife > 0
     const age = 2.4 - this.rootsLife
     const rise = T.MathUtils.smoothstep(age, 0, .18)
     const sink = T.MathUtils.smoothstep(age, 1.7, 2.4)
-    this.roots.scale.y = Math.max(.025, rise * (1 - sink))
-    this.roots.position.y = -.08 - sink * .3
+    for (const spikes of [this.roots, this.crystals]) {
+      if (!spikes) continue
+      spikes.visible = this.rootsLife > 0
+      spikes.scale.y = Math.max(.025, rise * (1 - sink))
+      spikes.position.y = -.08 - sink * .3
+    }
   }
 
   clearEffects() {
     this.rootsLife = 0
     if (this.roots) this.roots.visible = false
+    if (this.crystals) this.crystals.visible = false
   }
 
   contains(point: T.Vector3) {

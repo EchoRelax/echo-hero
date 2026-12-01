@@ -5,7 +5,7 @@ export class GoldTransfer {
   private animations = new Set<Animation>()
   private generation = 0
 
-  constructor(private root: HTMLElement, private target: HTMLElement) {
+  constructor(private root: HTMLElement, private target: HTMLElement, private icon = coinIcon, private particleClass = '') {
     this.layer.className = 'gold-transfer'
     this.layer.setAttribute('aria-hidden', 'true')
     root.append(this.layer)
@@ -29,7 +29,8 @@ export class GoldTransfer {
     for (let i = 0; i < count; i++) {
       const coin = document.createElement('span')
       coin.className = 'flying-coin'
-      coin.innerHTML = coinIcon
+      if (this.particleClass) coin.classList.add(this.particleClass)
+      coin.innerHTML = this.icon
       this.layer.append(coin)
       const scatter = reduced ? 0 : (i - (count - 1) / 2) * 10
       const share = Math.floor(amount / count) + (i < amount % count ? 1 : 0)

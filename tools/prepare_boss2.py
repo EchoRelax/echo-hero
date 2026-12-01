@@ -136,6 +136,10 @@ for im in bpy.data.images:
  if im.size[0]:im.pack()
 active(body);rig.select_set(True);bpy.context.view_layer.objects.active=rig
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'boss2-game.blend'))
+for image in bpy.data.images:
+ if image.source == 'FILE' and tuple(image.size) == (4096, 4096):
+  image.scale(1024, 1024)
+  image.pack()
 bpy.ops.export_scene.gltf(filepath=str(R/'public/models/boss2.glb'),export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='ACTIONS')
 report={'source_triangles':source,'triangles':len(body.data.loop_triangles),'bones':len(a.bones),'clips':{n:(f-1)/30 for n,f in clips.items()},'method':'UV-preserving collapse decimation; heat skin and rigid stone plates'}
 (OUT/'asset-report.json').write_text(json.dumps(report,indent=2),encoding='utf8');print('RESULT',json.dumps(report),flush=True)

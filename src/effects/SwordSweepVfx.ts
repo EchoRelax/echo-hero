@@ -1,19 +1,20 @@
 import * as T from 'three'
 import { hero } from '../config/balance'
+import type { WeaponDefinition } from '../config/camp'
 
 const duration = 0.24
 const segments = 36
 
-function crescentGeometry() {
+function buildCrescentGeometry(outerHex: string, midHex: string, coreHex: string) {
   const positions: number[] = []
   const colors: number[] = []
   const indices: number[] = []
   const bands = [
-    { inset: 0.92, color: new T.Color('#ffac52'), alpha: 0 },
-    { inset: 0.58, color: new T.Color('#ffb84f'), alpha: 0.48 },
-    { inset: 0.16, color: new T.Color('#ffe794'), alpha: 0.88 },
-    { inset: 0.055, color: new T.Color('#fff9d4'), alpha: 1 },
-    { inset: 0, color: new T.Color('#fff9d4'), alpha: 0 },
+    { inset: 0.94, color: new T.Color(outerHex).multiplyScalar(1.1), alpha: 0 },
+    { inset: 0.58, color: new T.Color(midHex).multiplyScalar(1.22), alpha: 0.54 },
+    { inset: 0.16, color: new T.Color(coreHex).multiplyScalar(1.36), alpha: 0.92 },
+    { inset: 0.055, color: new T.Color(coreHex).multiplyScalar(1.55), alpha: 1 },
+    { inset: 0, color: new T.Color(coreHex).multiplyScalar(1.4), alpha: 0 },
   ]
   for (let i = 0; i <= segments; i++) {
     const t = i / segments
@@ -41,20 +42,35 @@ function crescentGeometry() {
 
 export class SwordSweepVfx {
   private material = new T.MeshBasicMaterial({
-    vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false,
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    toneMapped: false,
   })
-  private mesh = new T.Mesh(crescentGeometry(), this.material)
+  private mesh = new T.Mesh(buildCrescentGeometry('#ff8c32', '#ffb444', '#fffbe0'), this.material)
   private age = 0
+  private baseScale = 1
 
-  constructor(scene: T.Scene) {
+  constructor(scene: T.Object3D) {
     this.mesh.visible = false
+    this.mesh.renderOrder = 3
     scene.add(this.mesh)
+  }
+
+  setWeapon(weapon: WeaponDefinition) {
+    this.baseScale = weapon.reachScale
+    const prev = this.mesh.geometry
+    this.mesh.geometry = buildCrescentGeometry(weapon.sweepOuter, weapon.sweepMid, weapon.sweepCore)
+    prev.dispose()
   }
 
   trigger(origin: T.Vector3, yaw: number) {
     this.age = 0
     this.mesh.position.copy(origin)
     this.mesh.rotation.y = yaw
+    this.mesh.scale.setScalar(0.86 * this.baseScale)
     this.material.opacity = 1
     this.mesh.visible = true
   }
@@ -63,7 +79,9 @@ export class SwordSweepVfx {
     if (!this.mesh.visible) return
     this.age += dt
     this.mesh.visible = this.age < duration
-    this.material.opacity = 1 - T.MathUtils.smoothstep(this.age, 0.045, duration)
+    const p = Math.min(1, this.age / duration)
+    this.mesh.scale.setScalar((0.86 + 0.22 * (1 - (1 - p) * (1 - p))) * this.baseScale)
+    this.material.opacity = 1 - T.MathUtils.smoothstep(this.age, 0.04, duration)
     this.mesh.position.y += dt * 0.44
   }
 

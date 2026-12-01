@@ -10,7 +10,7 @@ const flash = new T.Color('#7f75aa'), energy = new T.Color('#305fba')
 export class Boss3Model {
   private static asset: GLTF
   static async preload() {
-    const asset=await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/boss3.glb?v=8k-storm-1`)
+    const asset=await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/boss3.glb?v=8k-storm-2`)
     for(const pose of poses)if(!asset.animations.some(c=>c.name===pose))throw Error(`Boss3 animation ${pose} is missing`)
     this.asset=asset
   }

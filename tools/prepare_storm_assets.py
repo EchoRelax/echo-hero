@@ -120,6 +120,11 @@ for name,budget in [('stormwisp',4000),('boss3',8000)]:
  active(body)
  if rig:rig.select_set(True);bpy.context.view_layer.objects.active=rig
  bpy.ops.wm.save_as_mainfile(filepath=str(OUT/f'{name}-game.blend'))
+ texture_size = 1024 if name == 'boss3' else 512
+ for image in bpy.data.images:
+  if image.source == 'FILE' and tuple(image.size) == (4096, 4096):
+   image.scale(texture_size, texture_size)
+   image.pack()
  bpy.ops.export_scene.gltf(filepath=str(R/f'public/models/{name}.glb'),export_format='GLB',use_selection=True,export_animations=bool(rig),export_animation_mode='ACTIONS')
  report={'source_triangles':source,'triangles':len(body.data.loop_triangles),'bones':len(rig.data.bones) if rig else 0,'clips':{n:(f-1)/30 for n,f in clips.items()},'method':'UV-preserving automatic collapse decimation'}
  (OUT/f'{name}-report.json').write_text(json.dumps(report,indent=2),encoding='utf8');print('RESULT',name,json.dumps(report),flush=True)

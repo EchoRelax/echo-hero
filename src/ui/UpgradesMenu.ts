@@ -1,7 +1,6 @@
-import { closeIcon, coinIcon, upgradeIcon, heartIcon, regenerationIcon, attackSpeedIcon, pickupIcon, criticalChanceIcon, criticalDamageIcon, movementIcon, doubleAttackIcon, tripleAttackIcon, bagIcon, lightningIcon } from './CartoonIcons'
+import { adIcon, closeIcon, coinIcon, upgradeIcon, heartIcon, regenerationIcon, attackSpeedIcon, pickupIcon, criticalChanceIcon, criticalDamageIcon, movementIcon, doubleAttackIcon, tripleAttackIcon, bagIcon, lightningIcon } from './CartoonIcons'
 import { t, localize, getLanguage } from '../i18n'
-import { upgradeKeys, upgrades, type Upgrade, type Talent } from '../config/balance'
-import { TalentChoices } from './TalentChoices'
+import { upgradeKeys, upgrades, type Upgrade } from '../config/balance'
 import { Progression } from '../systems/Progression'
 import { recommendedTraining } from '../systems/Training'
 
@@ -9,15 +8,15 @@ const formatStat: Record<Upgrade, (value: number) => string> = {
   damage: value => t`${value}`,
   health: value => String(value),
   regeneration: value => String(value),
-  speed: value => value.toFixed(2),
-  pickup: value => value.toFixed(1),
+  speed: value => (Math.round(value * 100) / 100).toFixed(2),
+  pickup: value => (Math.round(value * 10) / 10).toFixed(1),
   criticalChance: value => t`${Math.round(value * 100)}%`,
-  criticalDamage: value => t`×${value.toFixed(2)}`,
-  movement: value => value.toFixed(2),
+  criticalDamage: value => t`×${(Math.round(value * 100) / 100).toFixed(2)}`,
+  movement: value => (Math.round(value * 100) / 100).toFixed(2),
   doubleAttack: value => t`${Math.round(value * 100)}%`,
   tripleAttack: value => t`${Math.round(value * 100)}%`,
   capacity: value => String(value),
-  runeDamage: value => t`×${value.toFixed(2)}`,
+  runeDamage: value => t`×${(Math.round(value * 100) / 100).toFixed(2)}`,
 
 }
 
@@ -58,16 +57,11 @@ export class UpgradesMenu {
   private readonly overlay = document.createElement('section')
   private readonly gold: HTMLElement
   private readonly close: HTMLButtonElement
-  private readonly talentChoices: TalentChoices
-  private readonly talentToggle: HTMLButtonElement
   private readonly title: HTMLElement
   private readonly list: HTMLElement
-  private readonly talentView: HTMLElement
-  private showingTalents = false
-  private availableTalents = 0
   private readonly rows: { key: Upgrade; detail: HTMLElement; buy: HTMLButtonElement }[]
 
-  constructor(parent: HTMLElement, close: () => void, buy: (key: Upgrade) => void, chooseTalent: (key: Talent) => void) {
+  constructor(parent: HTMLElement, close: () => void, buy: (key: Upgrade) => void, adUpgrade?: (key: Upgrade) => void) {
     this.overlay.className = 'overlay upgrade-overlay'
     this.overlay.hidden = true
     this.overlay.setAttribute('role', 'dialog')
@@ -77,12 +71,10 @@ export class UpgradesMenu {
       <div class="panel upgrades-panel">
         <header class="modal-header">
           <h2 id="upgrades-title" tabindex="-1">Upgrades</h2>
-          <button class="talent-toggle" type="button" aria-controls="upgrade-talents" aria-expanded="false"><span></span><b hidden></b></button>
           <span class="modal-wallet">${coinIcon}<span class="upgrade-gold"></span></span>
           <button class="panel-close close-upgrades" type="button" aria-label="Close upgrades">${closeIcon}</button>
         </header>
         <div class="modal-body upgrade-list" tabindex="0" role="region" aria-label="Upgrades"></div>
-        <div class="modal-body upgrade-talents" id="upgrade-talents" tabindex="0" role="region" aria-label="Talents" hidden></div>
       </div>`
     parent.append(this.overlay)
     this.gold = this.overlay.querySelector('.upgrade-gold')!
@@ -90,10 +82,6 @@ export class UpgradesMenu {
     this.close.addEventListener('click', close)
     this.title = this.overlay.querySelector('#upgrades-title')!
     this.list = this.overlay.querySelector('.upgrade-list')!
-    this.talentView = this.overlay.querySelector('.upgrade-talents')!
-    this.talentToggle = this.overlay.querySelector('.talent-toggle')!
-    this.talentToggle.addEventListener('click', () => { this.showingTalents = !this.showingTalents; this.renderView() })
-    this.talentChoices = new TalentChoices(this.talentView, chooseTalent)
     this.rows = upgradeKeys.map(key => {
       const row = document.createElement('div')
       row.className = 'upgrade-row'
@@ -102,7 +90,8 @@ export class UpgradesMenu {
       row.title = descriptions[key]
       const button = row.querySelector('button')!
       button.addEventListener('click', () => {
-        buy(key)
+        if (button.classList.contains('ad-upgrade')) adUpgrade?.(key)
+        else buy(key)
         if (button.disabled) this.close.focus()
       })
       this.list.append(row)
@@ -114,17 +103,13 @@ export class UpgradesMenu {
   setVisible(visible: boolean) {
     this.overlay.hidden = !visible
     if (visible) {
-      this.showingTalents = false
-      this.renderView()
       this.overlay.querySelector<HTMLElement>('#upgrades-title')!.focus({ preventScroll: true })
       this.overlay.querySelector('.upgrade-list')!.scrollTop = 0
     }
   }
 
-  update(progress: Progression) {
-    this.talentChoices.update(progress)
-    this.availableTalents = progress.talentPoints
-    this.renderView()
+  update(progress: Progression, adsEnabled = false) {
+    this.title.textContent = t('Upgrades')
     this.gold.textContent = String(progress.gold)
     this.gold.parentElement!.setAttribute('aria-label', t`${progress.gold} Gold banked`)
     const recommended = recommendedTraining(progress)
@@ -138,21 +123,20 @@ export class UpgradesMenu {
       const unit = units[key] ? `<span class="upgrade-stat-unit">${t(units[key]!)}</span>` : ''
       detail.innerHTML = `<span>${stat}</span>${maxed ? '' : ` <span class="upgrade-stat-arrow" aria-hidden="true">›</span> <span class="upgrade-stat-next">${next}</span>`}${unit}`
       detail.setAttribute('aria-label', maxed ? t`Current value: ${stat}` : t`Current value: ${stat}, after upgrade: ${next}`)
-      buy.innerHTML = maxed ? t("MAX") : `${coinIcon}<span>${compactPrices[getLanguage()].format(price).replace(/\s/g, '')}</span>`
-      buy.setAttribute('aria-label', maxed ? t`${upgrades[key].label}, maximum reached` : t`Buy ${upgrades[key].label} for ${price} Gold`)
-      buy.disabled = maxed || progress.gold < price
+      const freeViaAd = !maxed && progress.gold < price && adsEnabled
+      buy.classList.toggle('ad-upgrade', freeViaAd)
+      if (freeViaAd) {
+        buy.innerHTML = `${adIcon}<span>${t('Free')}</span>`
+        buy.title = t`Watch an ad for a free upgrade (${price} Gold)`
+        buy.setAttribute('aria-label', t`Upgrade ${upgrades[key].label} for free by watching an ad`)
+        buy.disabled = false
+      } else {
+        buy.innerHTML = maxed ? t("MAX") : `${coinIcon}<span>${compactPrices[getLanguage()].format(price).replace(/\s/g, '')}</span>`
+        buy.title = ''
+        buy.setAttribute('aria-label', maxed ? t`${upgrades[key].label}, maximum reached` : t`Buy ${upgrades[key].label} for ${price} Gold`)
+        buy.disabled = maxed || progress.gold < price
+      }
     }
   }
 
-  private renderView() {
-    this.title.textContent = t('Upgrades')
-    this.list.hidden = this.showingTalents
-    this.talentView.hidden = !this.showingTalents
-    this.talentToggle.querySelector('span')!.textContent = this.showingTalents ? t('All upgrades') : t('Talents')
-    const badge = this.talentToggle.querySelector('b')!
-    badge.hidden = this.availableTalents === 0 || this.showingTalents
-    badge.textContent = String(this.availableTalents)
-    this.talentToggle.setAttribute('aria-expanded', String(this.showingTalents))
-    this.overlay.querySelector('.upgrades-panel')!.classList.toggle('showing-talents', this.showingTalents)
-  }
 }

@@ -1,16 +1,23 @@
 import { Vector3 } from 'three'
 
 const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'])
+const dashKeys = new Set(['Space', 'ShiftLeft', 'ShiftRight'])
 
 export class Keyboard {
   private held = new Set<string>()
   private enabled = true
 
-  constructor(togglePause: () => void) {
+  constructor(togglePause: () => void, onDash?: () => void) {
     window.addEventListener('keydown', event => {
       if (event.code === 'Escape' && !event.repeat) togglePause()
-      if (!this.enabled || !keys.has(event.code)) return
+      if (!this.enabled) return
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return
+      if (dashKeys.has(event.code)) {
+        event.preventDefault()
+        if (!event.repeat) onDash?.()
+        return
+      }
+      if (!keys.has(event.code)) return
       event.preventDefault()
       this.held.add(event.code)
     })

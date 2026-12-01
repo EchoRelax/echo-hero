@@ -141,6 +141,10 @@ for name in ['golem','chaosbes']:
  activate(body)
  if rig:rig.select_set(True);bpy.context.view_layer.objects.active=rig
  bpy.ops.wm.save_as_mainfile(filepath=str(OUT/f'{name}-game.blend'))
+ for image in bpy.data.images:
+  if image.source == 'FILE' and tuple(image.size) == (4096, 4096):
+   image.scale(512, 512)
+   image.pack()
  bpy.ops.export_scene.gltf(filepath=str(ROOT/f'public/models/{name}.glb'),export_format='GLB',use_selection=True,export_animations=bool(rig),export_animation_mode='ACTIONS')
  REPORT[name]={'source_triangles':source,'triangles':tris(body),'vertices':len(body.data.vertices),'bones':len(rig.data.bones) if rig else 0,'animations':{'Idle':2,'Walk':1.6,'Attack':1.5} if rig else {},'method':'UV-preserving collapse decimation, source textures retained'}
  print('RESULT',name,json.dumps(REPORT[name]),flush=True)

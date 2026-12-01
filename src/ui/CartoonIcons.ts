@@ -37,7 +37,12 @@ export const lightningIcon = icon(lightningIconSvg)
 export const shieldIcon = icon(shieldIconSvg)
 export const timerIcon = icon(timerIconSvg)
 
-export const cartoonRuneIcons = { root: rootIcon, fire: fireIcon, lightning: lightningIcon }
+export const iceIcon = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M3 11l4-1-1-4m12 12-1-4 4-1M3 13l4 1-1 4M18 6l-1 4 4 1"/></svg>'
+export const echoIcon = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17c5-1 10-5 14-12 1 6-2 13-9 15-2 .5-4 .2-5-3z"/><path d="M7 10c2.5-.8 5.2-2.8 7-6"/></svg>'
+export const dashIcon = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h11M11 6l6 6-6 6M3 7h5M3 17h5"/></svg>'
+export const lockIcon = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+export const adIcon = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3z" fill="currentColor"/></svg>'
+export const cartoonRuneIcons = { echo: echoIcon, root: rootIcon, fire: fireIcon, lightning: lightningIcon, ice: iceIcon }
 
 export const heartIcon = icon(heartIconSvg)
 export const regenerationIcon = icon(regenerationIconSvg)

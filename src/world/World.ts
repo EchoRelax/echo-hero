@@ -3,12 +3,15 @@ import type { BossId } from '../config/bosses'
 import { camps } from '../config/camps'
 import { zones, zonePoint, insideZone, zoneOutline, sectorAngles, type Zone } from '../config/zones'
 import { SceneryShadows } from '../effects/SceneLook'
+import { configureShadows } from '../effects/GraphicsPipeline'
+import { applyGroundDetail, applyWindSway, BiomeParticles, createOceanMaterial, windUniform, type GroundStyle } from './WorldShaders'
 import { buildArena } from './ArenaArt'
 import { stylizedTrees } from './StylizedTrees'
 import { biomeLandmarks } from './BiomeLandmarks'
 import { boundaryRocks, type RockBoundary } from './BoundaryRocks'
 import { buildCampArt } from './CampArt'
 import { biomeDressing } from './BiomeDressing'
+import { buildWorldFeatures, type AnimatedFeature } from './WorldFeatures'
 
 export const heroStart = new T.Vector3(0, 0, 8)
 const palettes = [
@@ -27,40 +30,105 @@ export class World {
   readonly scene = new T.Scene()
   private backdrop = atmospheres[0][0].clone()
   private fog = new T.FogExp2(atmospheres[0][1], .010)
-  private sky = new T.HemisphereLight('#f7fff0', atmospheres[0][3], 1.74)
-  private sun = new T.DirectionalLight(atmospheres[0][2], 2.23)
+  protected sky = new T.HemisphereLight('#f7fff0', atmospheres[0][3], 1.18)
+  protected sun = new T.DirectionalLight(atmospheres[0][2], 1.68)
+  protected rimLight = new T.DirectionalLight('#b5dcff', 0.26)
+  private sunOffset = new T.Vector3(-14, 20, -10)
   private shadows = new SceneryShadows()
+  private shadowGroup = new T.Group()
+  private oceanMaterial?: T.ShaderMaterial
+  private biomeParticles?: BiomeParticles
+  private animatedFeatures: AnimatedFeature[] = []
+  private featureTime = 0
   private obstacles: Obstacle[] = []
   private boundaries: RockBoundary[] = []
 
-  constructor() {
+  constructor(campaign = true) {
     this.scene.background = this.backdrop
     this.scene.fog = this.fog
-    this.sun.position.set(-12, 16, -8)
-    this.scene.add(this.sky, this.sun)
-    const water = new T.Mesh(new T.PlaneGeometry(210, 210), new T.MeshStandardMaterial({ color: '#548f9a', roughness: .95 }))
+    this.sun.position.copy(this.sunOffset)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(2048, 2048)
+    this.sun.shadow.camera.left = -18
+    this.sun.shadow.camera.right = 18
+    this.sun.shadow.camera.top = 18
+    this.sun.shadow.camera.bottom = -18
+    this.sun.shadow.camera.near = 2
+    this.sun.shadow.camera.far = 58
+    this.sun.shadow.bias = -0.0012
+    this.sun.shadow.normalBias = 0.04
+    this.rimLight.position.set(14, 11, 13)
+    this.scene.add(this.sky, this.sun, this.sun.target, this.rimLight)
+    if (!campaign) return
+    this.oceanMaterial = createOceanMaterial()
+    const water = new T.Mesh(new T.PlaneGeometry(230, 230, 64, 64), this.oceanMaterial)
     water.rotation.x = -Math.PI / 2
     water.position.y = -.45
     this.scene.add(water)
     this.boundaries = boundaryRocks(this.scene)
     for (const zone of zones) this.biome(zone)
-    const hub = new T.Mesh(new T.CylinderGeometry(10.5, 10.8, .3, 48), new T.MeshStandardMaterial({ color: '#b5bc75', roughness: 1, flatShading: true }))
+    const hub = new T.Mesh(new T.CylinderGeometry(10.5, 10.8, .3, 48), new T.MeshStandardMaterial({ color: '#b5bc75', roughness: 0.94, flatShading: true }))
     hub.position.y = -.13
+    hub.userData.noCastShadow = true
+    hub.receiveShadow = true
     this.scene.add(hub)
     buildCampArt(this.scene, this.shadows, (x, z, radius) => this.addObstacle(x, z, radius))
-    this.shadows.addTo(this.scene)
+    this.animatedFeatures = buildWorldFeatures(this.scene, (x, z, radius) => this.addObstacle(x, z, radius))
+    configureShadows(this.scene, true, true)
+    water.castShadow = false
+    water.receiveShadow = false
+    this.shadows.addTo(this.shadowGroup)
+    this.scene.add(this.shadowGroup)
+    this.biomeParticles = new BiomeParticles(110)
+    this.scene.add(this.biomeParticles.points)
   }
 
-  animate(_dt: number) {}
+  animate(dt: number) {
+    windUniform.value += dt
+    this.featureTime += dt
+    if (this.oceanMaterial) this.oceanMaterial.uniforms.uTime.value += dt
+    for (const feature of this.animatedFeatures) feature.update(dt, this.featureTime)
+  }
   setDefeated(_defeated: ReadonlySet<BossId>) {}
 
-  updateAtmosphere(zone: Zone, dt: number) {
+  setShadowConfig(enabled: boolean, mapSize: number, particlesVisible = true) {
+    this.sun.castShadow = enabled
+    if (this.sun.shadow.mapSize.x !== mapSize) {
+      this.sun.shadow.mapSize.set(mapSize, mapSize)
+      this.sun.shadow.map?.dispose()
+      this.sun.shadow.map = null
+    }
+    // Keep baked scenery shadow stamps visible only when real-time shadows are off
+    this.shadowGroup.visible = !enabled
+    if (this.biomeParticles) this.biomeParticles.points.visible = particlesVisible
+  }
+
+  updateSunShadow(focus: T.Vector3) {
+    if (!this.sun.castShadow) return
+    // Texel-snap focus to prevent shadow edge shimmering as camera pans
+    const frustumSize = 36
+    const texelSize = frustumSize / Math.max(256, this.sun.shadow.mapSize.x)
+    const snappedX = Math.round(focus.x / texelSize) * texelSize
+    const snappedZ = Math.round(focus.z / texelSize) * texelSize
+    this.sun.target.position.set(snappedX, 0, snappedZ)
+    this.sun.position.set(snappedX + this.sunOffset.x, this.sunOffset.y, snappedZ + this.sunOffset.z)
+    this.sun.target.updateMatrixWorld()
+  }
+
+  updateAtmosphere(zone: Zone, dt: number, focus?: T.Vector3, pixelRatio = 1) {
     const [backdrop, fog, sun, shade] = atmospheres[zones.indexOf(zone)]
     const blend = 1 - Math.exp(-3.5 * dt)
     this.backdrop.lerp(backdrop, blend)
     this.fog.color.lerp(fog, blend)
     this.sun.color.lerp(sun, blend)
     this.sky.groundColor.lerp(shade, blend)
+    if (this.oceanMaterial) {
+      this.oceanMaterial.uniforms.uSunColor.value.copy(this.sun.color)
+      this.oceanMaterial.uniforms.uSkyColor.value.copy(this.backdrop)
+    }
+    if (this.biomeParticles && focus && this.biomeParticles.points.visible) {
+      this.biomeParticles.update(dt, focus, zone, pixelRatio)
+    }
   }
 
   addObstacle(x: number, z: number, radius: number) {
@@ -69,7 +137,7 @@ export class World {
     return () => { this.obstacles = this.obstacles.filter(item => item !== obstacle) }
   }
 
-  private playable(x: number, z: number, radius: number, zone?: Zone) {
+  protected playable(x: number, z: number, radius: number, zone?: Zone) {
     if (zone) return insideZone(x, z, zone, radius)
     // Check the union, including the broad, always open entrances to the hub.
     return [[0, 0], [radius, 0], [-radius, 0], [0, radius], [0, -radius]].every(([dx, dz]) =>
@@ -111,14 +179,12 @@ export class World {
     coarse.dispose()
     const ground = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(triangles, 3))
     ground.computeVertexNormals()
-    const positions = ground.getAttribute('position')
-    const colors = new Float32Array(positions.count * 3)
-    for (let i = 0; i < positions.count; i += 3) {
-      const color = new T.Color(palette.ground).multiplyScalar(.97 + Math.sin(i * 17.3) * .045)
-      for (let j = 0; j < 3; j++) color.toArray(colors, (i + j) * 3)
-    }
-    ground.setAttribute('color', new T.BufferAttribute(colors, 3))
-    this.scene.add(new T.Mesh(ground, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide })))
+    const groundStyles: GroundStyle[] = ['meadow', 'canyon', 'storm']
+    const groundMat = applyGroundDetail(new T.MeshStandardMaterial({ color: palette.ground, roughness: 0.96, side: T.DoubleSide }), groundStyles[index] ?? 'meadow')
+    const groundMesh = new T.Mesh(ground, groundMat)
+    groundMesh.userData.noCastShadow = true
+    groundMesh.receiveShadow = true
+    this.scene.add(groundMesh)
 
     const transform = new T.Object3D()
 
@@ -170,7 +236,9 @@ export class World {
       transform.updateMatrix();rocks.setMatrixAt(i, transform.matrix)
     })
     this.scene.add(rocks)
-    const details = new T.InstancedMesh(index === 2 ? new T.OctahedronGeometry(1) : new T.ConeGeometry(.13, .42, 3), new T.MeshStandardMaterial({ color: palette.accent, flatShading: true }), 200)
+    const detailMat = new T.MeshStandardMaterial({ color: palette.accent, flatShading: true, roughness: 0.9 })
+    if (index !== 2) applyWindSway(detailMat, 0.14, 2.2)
+    const details = new T.InstancedMesh(index === 2 ? new T.OctahedronGeometry(1) : new T.ConeGeometry(.13, .42, 3), detailMat, 200)
     let count = 0
     for (let i = 0; i < 200; i++) {
       const [start, end] = sectorAngles(zone)

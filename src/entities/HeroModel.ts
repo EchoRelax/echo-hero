@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { weapons, type WeaponDefinition } from '../config/camp'
 import { contactShadow } from '../effects/SceneLook'
 
 export type HeroPose = 'idle' | 'running' | 'attacking' | 'damaged' | 'dead'
@@ -26,6 +27,11 @@ class SwordTrail {
     this.mesh.frustumCulled = false
     this.mesh.visible = false
     root.add(this.mesh)
+  }
+
+  setTarget(sword: T.Group, color: string) {
+    this.sword = sword
+    this.surface.color.set(color)
   }
 
   clear() {
@@ -74,6 +80,9 @@ export class HeroModel {
   private lowerActions = new Map<ClipName, T.AnimationAction>()
   private currentLower: ClipName = 'Idle'
   private trail: SwordTrail
+  private readonly steelSword: T.Group
+  private readonly customSwords: T.Group[] = []
+  private weaponTier = 0
   private previousAttack = -1
   private gaitPhase = 0
   private gaitYaw = 0
@@ -105,7 +114,14 @@ export class HeroModel {
     this.root.add(contactShadow(0.67), asset.scene)
     const socket = asset.scene.getObjectByName('SwordSocket')!
     const sword = HeroModel.swordAsset.scene
+    this.steelSword = sword
     socket.add(sword)
+    for (let tier = 1; tier < weapons.length; tier++) {
+      const built = this.buildWeaponMesh(tier, weapons[tier])
+      built.visible = false
+      socket.add(built)
+      this.customSwords.push(built)
+    }
     this.mixer = new T.AnimationMixer(asset.scene)
     this.hips = asset.scene.getObjectByName('Hips')!
     this.spine = asset.scene.getObjectByName('Spine')!
@@ -139,8 +155,90 @@ export class HeroModel {
         }
       }
     })
-    this.trail = new SwordTrail(this.root, sword)
+    this.trail = new SwordTrail(this.root, this.steelSword)
+    this.equipWeapon(0)
     this.reset()
+  }
+
+  equipIceSword(equipped: boolean) {
+    if (equipped) this.equipWeapon(weapons.length - 1)
+  }
+
+  equipWeapon(tier: number) {
+    const clamped = Math.max(0, Math.min(weapons.length - 1, tier))
+    this.weaponTier = clamped
+    this.steelSword.visible = clamped === 0
+    for (let i = 0; i < this.customSwords.length; i++) {
+      this.customSwords[i].visible = clamped === i + 1
+    }
+    const activeGroup = clamped === 0 ? this.steelSword : this.customSwords[clamped - 1]
+    this.trail.setTarget(activeGroup, weapons[clamped].trailColor)
+  }
+
+  get currentWeaponTier() { return this.weaponTier }
+
+  private buildWeaponMesh(tier: number, def: WeaponDefinition) {
+    const group = new T.Group()
+    group.name = def.name
+    const scaleLen = 0.96 + tier * 0.065
+    const widthScale = 0.96 + tier * 0.045
+
+    // Unique blade silhouette per tier
+    const blade = new T.Shape()
+    if (tier === 1) {
+      // Sunbronze Cleaver: broad heavy chopping profile
+      blade.moveTo(-.09, .06).lineTo(-.16, .68).lineTo(-.04, 1.06).lineTo(.14, .88).lineTo(.15, .18).lineTo(.08, .08).closePath()
+    } else if (tier === 2) {
+      // Emerald Fang: sleek curved jagged leaf-fang blade
+      blade.moveTo(-.08, .06).lineTo(-.14, .45).lineTo(-.09, .80).lineTo(.02, 1.14).lineTo(.15, .82).lineTo(.11, .42).lineTo(.14, .18).lineTo(.07, .06).closePath()
+    } else if (tier === 3) {
+      // Inferno Edge: jagged volcanic greatsword
+      blade.moveTo(-.10, .06).lineTo(-.18, .38).lineTo(-.11, .56).lineTo(-.19, .84).lineTo(0, 1.18).lineTo(.17, .82).lineTo(.11, .52).lineTo(.18, .32).lineTo(.09, .06).closePath()
+    } else if (tier === 4) {
+      // Tempest Claymore: wide winged storm greatsword
+      blade.moveTo(-.11, .06).lineTo(-.20, .52).lineTo(-.13, .92).lineTo(0, 1.24).lineTo(.13, .92).lineTo(.20, .52).lineTo(.11, .06).closePath()
+    } else {
+      // Rimecleaver: jagged crystalline ice greatsword
+      blade.moveTo(-.11, .06).lineTo(-.19, .76).lineTo(-.05, 1.18).lineTo(.14, .98).lineTo(.20, .29).lineTo(.10, .16).closePath()
+    }
+
+    const geometry = new T.ExtrudeGeometry(blade, {
+      depth: .045,
+      bevelEnabled: true,
+      bevelSize: .024,
+      bevelThickness: .02,
+      bevelSegments: 1,
+    }).rotateX(Math.PI / 2)
+
+    const metal = new T.MeshStandardMaterial({ color: def.guardColor, metalness: .5, roughness: .42 })
+    const bladeMat = new T.MeshStandardMaterial({
+      color: def.bladeColor,
+      emissive: def.emissiveColor,
+      emissiveIntensity: tier >= 3 ? 1.1 : 0.6,
+      metalness: tier === 1 ? 0.55 : 0.25,
+      roughness: 0.24,
+      flatShading: true,
+    })
+
+    const bladeMesh = new T.Mesh(geometry, bladeMat)
+    bladeMesh.scale.set(widthScale, 1, scaleLen)
+    bladeMesh.castShadow = true
+
+    const handle = new T.Mesh(new T.BoxGeometry(.085, .09, .26), metal)
+    handle.position.z = -.09
+
+    const guard = new T.Mesh(new T.BoxGeometry(.36 + tier * .025, .12, .11), metal)
+    guard.position.z = .08
+
+    const gemMat = new T.MeshBasicMaterial({
+      color: new T.Color(def.sweepCore).multiplyScalar(1.35),
+      toneMapped: false,
+    })
+    const gem = new T.Mesh(new T.OctahedronGeometry(.095 + tier * .01), gemMat)
+    gem.position.set(0, .085, .14)
+
+    group.add(bladeMesh, handle, guard, gem)
+    return group
   }
 
   reset() {

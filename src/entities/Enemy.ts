@@ -12,6 +12,8 @@ export class Enemy {
   readonly model: EnemyModel
   readonly health: Health
   readonly zone
+  elite = false
+  alwaysElite = false
   private state: EnemyState = 'idle'
   private timer = 0
   private flash = 0
@@ -33,10 +35,24 @@ export class Enemy {
     return this.model.root.position
   }
 
-  reset() {
+  get goldReward() {
+    return Math.round(this.config.gold * (this.elite ? 3.5 : 1))
+  }
+
+  get xpReward() {
+    return Math.round(this.config.xp * (this.elite ? 2.5 : 1))
+  }
+
+  setElite(active: boolean) {
+    this.elite = active
+    this.health.setMax(Math.round(this.config.health * (active ? 2.2 : 1)))
+    this.model.setElite(active)
+  }
+
+  reset(elite = this.elite) {
     this.position.copy(this.home)
     this.model.root.rotation.y = 0
-    this.health.restore()
+    this.setElite(this.alwaysElite || elite)
     this.state = 'idle'
     this.timer = this.flash = this.defeat = this.impact = 0
     this.slowTime = 0

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { SceneryShadows } from '../effects/SceneLook'
+import { applyGroundDetail } from './WorldShaders'
 
 /** Texture-free camp dressing, baked into a single static colored mesh. */
 export function buildCampArt(scene: T.Scene, shadows: SceneryShadows, block: (x: number, z: number, radius: number) => void) {
@@ -31,17 +32,23 @@ export function buildCampArt(scene: T.Scene, shadows: SceneryShadows, block: (x:
     return new T.Vector3(Math.cos(a) * (radius + wobble), .038, Math.sin(a) * (radius + wobble))
   }
   const radii = [0, 3.9, 5.8, 8, 10.45]
-  const palette = ['#c9b17a', '#b7b178', '#a4b276', '#a4b477']
+  const palette = ['#cbb37c', '#bdb278', '#a8b376', '#a4b477', '#a4b477'].map(c => new T.Color(c))
   for (let layer = 0; layer < radii.length - 1; layer++) for (let i = 0; i < count; i++) {
+    const c0 = palette[layer], c1 = palette[layer + 1]
     const a = radii[layer] === 0 ? new T.Vector3(0, .038, 0) : ring(i, radii[layer])
+    const a2 = ring(i + 1, radii[layer])
     const b = ring(i + 1, radii[layer + 1]), c = ring(i, radii[layer + 1])
-    const triangles = radii[layer] === 0 ? [a, b, c] : [a, ring(i + 1, radii[layer]), b, a, b, c]
-    const color = new T.Color(palette[layer]).multiplyScalar(.98 + .025 * Math.sin(i * 3.7 + layer))
-    for (const p of triangles) { floor.push(p.x, p.y, p.z);floorColors.push(color.r, color.g, color.b) }
+    const verts: [T.Vector3, T.Color][] = radii[layer] === 0
+      ? [[a, c0], [b, c1], [c, c1]]
+      : [[a, c0], [a2, c0], [b, c1], [a, c0], [b, c1], [c, c1]]
+    for (const [p, col] of verts) { floor.push(p.x, p.y, p.z);floorColors.push(col.r, col.g, col.b) }
   }
   const ground = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(floor, 3)).setAttribute('color', new T.Float32BufferAttribute(floorColors, 3))
   ground.computeVertexNormals()
-  scene.add(new T.Mesh(ground, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: T.DoubleSide })))
+  const groundMesh = new T.Mesh(ground, applyGroundDetail(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, side: T.DoubleSide }), 'camp'))
+  groundMesh.userData.noCastShadow = true
+  groundMesh.receiveShadow = true
+  scene.add(groundMesh)
 
   // Open-front shelter on the back edge, away from the three travel corridors.
   const tx = -3.5, tz = -5.3

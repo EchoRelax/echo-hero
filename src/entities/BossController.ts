@@ -80,7 +80,7 @@ export class BossController {
         this.basicWindup = Math.max(0, this.basicWindup - dt)
         charge = 1 - this.basicWindup / basic.windup
         if (this.basicWindup === 0) {
-          damage = basic.damage
+          damage = this.id !== 'frostYeti' || inMelee ? basic.damage : 0
           this.basicCooldown = basic.cooldown * (this.enraged ? this.config.enrageTempo : 1)
           this.basicImpact = 1
           charge = 0
@@ -127,10 +127,10 @@ export class BossController {
         }
       }
     }
-    if (this.id === 'rootGuardian' && this.active && !this.current && this.basicWindup === 0 && this.basicImpact === 0 && distance > this.config.basic.range * .9) {
+    if ((this.id === 'rootGuardian' || this.id === 'frostYeti') && this.active && !this.current && this.basicWindup === 0 && this.basicImpact === 0 && distance > this.config.basic.range * .9) {
       const direction = player.clone().sub(this.position).setY(0).normalize()
-      const candidate = this.position.clone().addScaledVector(direction, dt * .85)
-      if (candidate.distanceTo(this.anchor) < 2.8) {
+      const candidate = this.position.clone().addScaledVector(direction, dt * (this.id === 'frostYeti' ? 2.8 : .85))
+      if (candidate.distanceTo(this.anchor) < (this.id === 'frostYeti' ? 7.6 : 2.8)) {
         this.position.copy(candidate)
         this.model.root.rotation.y = Math.atan2(direction.x, direction.z)
         moving = true

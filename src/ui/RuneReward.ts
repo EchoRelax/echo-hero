@@ -1,6 +1,7 @@
 import { gsap } from 'gsap'
 import { t, onLanguageChange } from '../i18n'
 import { bosses, type BossId } from '../config/bosses'
+import { frostYeti } from '../config/glacier'
 import { runeIds, runes, type RuneId, type RuneSlots } from '../config/runes'
 import { cartoonRuneIcons, emptyRuneIcon } from './CartoonIcons'
 import './rune-reward.css'
@@ -15,6 +16,7 @@ export class RuneReward {
   private title: HTMLElement
   private description: HTMLElement
   private source: HTMLElement
+  private sword: HTMLElement
   private sigil: HTMLElement
   private choice: HTMLElement
   private buttons: HTMLButtonElement[]
@@ -44,6 +46,7 @@ export class RuneReward {
         <h2 id="reward-rune-title" tabindex="-1"></h2>
         <p class="rune-reward-source"></p>
         <p id="reward-rune-description"></p>
+        <p class="rune-reward-sword" hidden></p>
         <div class="rune-reward-choice" role="group">
           <p class="rune-reward-hint"></p>
           <div class="rune-reward-slots"><button type="button"></button><button type="button"></button></div>
@@ -54,6 +57,7 @@ export class RuneReward {
     this.title = this.overlay.querySelector('h2')!
     this.description = this.overlay.querySelector('#reward-rune-description')!
     this.source = this.overlay.querySelector('.rune-reward-source')!
+    this.sword = this.overlay.querySelector('.rune-reward-sword')!
     this.sigil = this.overlay.querySelector('.rune-reward-sigil')!
     this.choice = this.overlay.querySelector('.rune-reward-choice')!
     this.buttons = Array.from(this.overlay.querySelectorAll('.rune-reward-slots button'))
@@ -103,6 +107,7 @@ export class RuneReward {
     this.motion.add({ always: 'all', reduced: '(prefers-reduced-motion: reduce)' }, ({ conditions }) => {
       const reduced = conditions?.reduced
       const copy = [this.title, this.source, this.description]
+      if (!this.sword.hidden) copy.push(this.sword)
       if (!this.choice.hidden) copy.push(this.choice)
       copy.push(this.action)
 
@@ -135,7 +140,10 @@ export class RuneReward {
     const rune = runes[this.rune]
     this.overlay.querySelector('.rune-reward-eyebrow')!.textContent = t('New rune acquired')
     this.title.textContent = t(rune.name)
-    this.source.textContent = t`Reward for defeating ${bosses[rune.unlock].name}`
+    const boss = rune.unlock === 'altar' ? undefined : rune.unlock === 'frostYeti' ? frostYeti : bosses[rune.unlock]
+    this.source.textContent = boss ? t`Reward for defeating ${boss.name}` : t('Rune Altar')
+    this.sword.hidden = this.rune !== 'ice'
+    this.sword.textContent = t('Rimecleaver equipped · Sword hits deal 25% more damage to enemies slowed by a rune.')
     this.description.textContent = t(rune.description)
     this.action.textContent = t('Equip')
     this.choice.hidden = this.slots.includes(null) || this.slots.includes(this.rune)

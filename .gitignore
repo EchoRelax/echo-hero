@@ -1,11 +1,15 @@
 node_modules/
 dist/
 dist-crazygames/
+dist-crazygames-basic/
+dist-yandex/
 releases/
 *.local
 .env
 .env.*
 !.env.crazygames
+!.env.crazygames-basic
+!.env.yandex
 
 # Local art previews and Blender backups
 /art/**/*.png

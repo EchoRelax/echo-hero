@@ -2,6 +2,7 @@ type AttackShape = { kind: 'circle' | 'blast' | 'storm'; radius: number } | { ki
 
 export type BossAttack = AttackShape & {
   roots?: boolean
+  ice?: boolean
   rays?: number
   name: string
   warning: number
@@ -61,7 +62,7 @@ export const bosses = {
   },
 } satisfies Record<string, BossDefinition>
 
-export type BossId = keyof typeof bosses
+export type BossId = keyof typeof bosses | 'frostYeti'
 
 export const stoneBossCombat = {
   walkSpeed: 1.05,

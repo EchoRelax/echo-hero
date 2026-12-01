@@ -7,8 +7,8 @@ export class InputManager {
   private touch: TouchStick
   private active = true
 
-  constructor(root: HTMLElement, togglePause: () => void) {
-    this.keyboard = new Keyboard(togglePause)
+  constructor(root: HTMLElement, togglePause: () => void, onDash?: () => void) {
+    this.keyboard = new Keyboard(togglePause, onDash)
     this.touch = new TouchStick(root)
   }
 

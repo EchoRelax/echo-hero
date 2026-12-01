@@ -1,12 +1,11 @@
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
-import {writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const require=createRequire(join(process.env.TEMP,'echo-hero-qa','package.json'))
 const {chromium}=require('playwright')
 const browser=await chromium.launch({headless:true,channel:'msedge'})
 const page=await browser.newPage()
-await page.goto('http://127.0.0.1:5173/')
+await page.goto('http://127.0.0.1:5176/')
 await page.locator('.pause').waitFor()
 await page.locator('.pause').click()
 const result=await page.evaluate(async()=>{
@@ -18,15 +17,16 @@ const result=await page.evaluate(async()=>{
  const check=(value,message)=>{if(!value)throw Error(message)}
  const p=new Progression(newProgress())
  check(p.stat('damage')===1&&p.talentPoints===0,'Fresh stats or points incorrect')
- check(!p.chooseTalent('warrior'),'Talent granted before level 5')
+ check(!p.chooseTalent('warrior'),'Talent granted before first level-up')
  p.addXp(30);check(p.level===2&&p.stat('damage')===1&&p.stat('health')===108,'Rounding doubles early damage')
  while(p.level<15)p.addXp(p.nextLevel)
- check(p.talentPoints===3,'Multiple milestone points lost')
+ check(p.talentPoints===14,'A talent was lost across multiple levels')
  for(const key of talentKeys)check(p.chooseTalent(key),'Unable to spend available point')
+ while(p.talentPoints)check(p.chooseTalent('resilience'),'Unable to spend remaining points')
  check(p.talentPoints===0&&!p.chooseTalent('warrior'),'Point spent twice')
  const copy=p.snapshot();copy.talents.warrior=99;check(p.talentRank('warrior')===1,'Snapshot mutates live ranks')
  const makeSave=(progress,version=6)=>({version,progress,defeatedBosses:[],slots:[null,null],quests:{completed:0,kills:{valley:0,canyon:0,ruins:0},visited:['valley']},hunt:{campKills:{}}})
- const legacy=newProgress();delete legacy.talents;legacy.level=15;legacy.gold=123;legacy.milestonePaid=3
+ const legacy=newProgress();delete legacy.talents;delete legacy.talentsEarned;legacy.level=15;legacy.gold=123;legacy.milestonePaid=3
  localStorage.setItem('echo-hunt-progress',JSON.stringify(makeSave(legacy,5)))
  const saves=new SaveSystem(), migrated=saves.load(), mp=new Progression(migrated.progress)
  check(mp.level===15&&mp.gold===123&&mp.talentPoints===3,'Old save not migrated')
@@ -34,7 +34,7 @@ const result=await page.evaluate(async()=>{
  mp.chooseTalent('gatherer');saves.write({...migrated,progress:mp.snapshot()})
  const reloaded=new Progression(saves.load().progress)
  check(reloaded.talentPoints===2&&reloaded.talentRank('gatherer')===1,'Choice not persisted')
- const invalid={...newProgress(),level:5,talents:{warrior:900,resilience:-1,gatherer:2.5}}
+ const invalid={...newProgress(),level:5,talentsEarned:1,talents:{warrior:900,resilience:-1,gatherer:2.5}}
  localStorage.setItem('echo-hunt-progress',JSON.stringify(makeSave(invalid)))
  const safe=new Progression(saves.load().progress)
  check(safe.talentPoints===0&&safe.talentRank('warrior')===1&&safe.talentRank('resilience')===0,'Corrupt talent ranks not clamped')
@@ -93,5 +93,4 @@ for(const profile of result.profiles) {
 }
 const minutes=result.profiles.map(profile=>profile.checkpoints[2].minutes)
 assert(Math.max(...minutes)/Math.min(...minutes)<1.15,'Talent preference dominates the economy model')
-writeFileSync('art/balance-report.json',JSON.stringify(result,null,2))
 console.log(JSON.stringify(result,null,2))

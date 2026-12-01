@@ -13,11 +13,9 @@ const vortexFragment = `
     float bolt=1.0-smoothstep(.025,.10,abs(sin(a*2.0+y*5.0+jag-uTime*1.2)));
     float ends=smoothstep(0.0,.10,y)*(1.0-smoothstep(.75,1.0,y));
     float alpha=(.08+cloud*.09+ribbon*.38+bolt*.6)*ends*uFade;
-    vec3 color=mix(vec3(.14,.20,.48),vec3(.40,.59,.97),ribbon);
-    color=mix(color,vec3(.67,.90,1.0),bolt);
+    vec3 color=mix(vec3(.18,.26,.65),vec3(.55,.82,1.35),ribbon);
+    color=mix(color,vec3(1.15,1.55,2.0),bolt);
     gl_FragColor=vec4(color,alpha);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
   }`
 const boltFragment = `
   varying vec2 vUv;uniform float uTime;uniform float uLife;uniform float uSeed;
@@ -27,14 +25,12 @@ const boltFragment = `
     float y=vUv.y;float tick=floor(uTime*26.0);
     float center=.5+(zig(y,tick)*2.0-1.0)*.19*sin(y*3.14159);
     float d=abs(vUv.x-center);
-    float core=1.0-smoothstep(.008,.021,d);float glow=exp(-d*38.0)*.7;
+    float core=1.0-smoothstep(.008,.024,d);float glow=exp(-d*34.0)*.78;
     float branchCenter=center+(1.0-y)*.45+sin(y*45.0+tick)*.035;
     float branch=(1.0-smoothstep(.006,.018,abs(vUv.x-branchCenter)))*step(.23,y)*(1.0-step(.66,y));
-    float alpha=(core+glow+branch*.7)*uLife;
-    vec3 color=mix(vec3(.28,.46,1.0),vec3(.87,.97,1.0),min(1.0,core+branch));
+    float alpha=(core+glow+branch*.75)*uLife;
+    vec3 color=mix(vec3(.45,.72,1.65),vec3(1.65,1.95,2.35),min(1.0,core+branch));
     gl_FragColor=vec4(color,alpha);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
   }`
 const warningFragment = `
   varying vec2 vUv;uniform float uProgress;
@@ -65,6 +61,8 @@ export class StormBossEffects {
   readonly root = new T.Group()
   readonly vortices: { root: T.Group; shell: T.Mesh<T.CylinderGeometry, T.ShaderMaterial>; ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>; point: T.Vector3; velocity: T.Vector3 }[]
   readonly bolts: StormBolt[]
+  private strikeLight = new T.PointLight('#9edbff', 0, 15, 1.6)
+  private strikeFlash = 0
   private clock = 0
   private vortexAge = 100
   private vortexActive = false
@@ -73,15 +71,16 @@ export class StormBossEffects {
 
   constructor() {
     this.root.name = 'Boss3StormEffects'
+    this.root.add(this.strikeLight)
     const geometry = new T.CylinderGeometry(.95, .20, 3.3, 24, 6, true).translate(0, 1.65, 0)
     this.vortices = Array.from({length: rules.vortexCount}, (_,i) => {
       const root=new T.Group()
       const material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:vortexFragment,
-        uniforms:{uTime:{value:0},uFade:{value:0},uSeed:{value:i*1.7}},transparent:true,depthWrite:false,side:T.DoubleSide})
+        uniforms:{uTime:{value:0},uFade:{value:0},uSeed:{value:i*1.7}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false})
       const shell=new T.Mesh(geometry,material)
       const inner=new T.Mesh(geometry,material);inner.scale.set(.65,.92,.65);inner.rotation.y=1.8
       const ring=new T.Mesh(new T.RingGeometry(rules.vortexRadius-.07,rules.vortexRadius,40).rotateX(-Math.PI/2),
-        new T.MeshBasicMaterial({color:'#bad6ff',transparent:true,opacity:0,depthWrite:false}))
+        new T.MeshBasicMaterial({color:new T.Color('#bad6ff').multiplyScalar(1.35),transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}))
       ring.position.y=.09;root.add(shell,inner,ring);root.visible=false;this.root.add(root)
       return {root,shell,ring,point:new T.Vector3(),velocity:new T.Vector3()}
     })
@@ -92,10 +91,10 @@ export class StormBossEffects {
         new T.ShaderMaterial({vertexShader:vertex,fragmentShader:warningFragment,uniforms:{uProgress:{value:0}},transparent:true,depthWrite:false,side:T.DoubleSide}))
       warning.position.y=.085
       const material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:boltFragment,
-        uniforms:{uTime:{value:0},uLife:{value:0},uSeed:{value:i*17.3}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending})
+        uniforms:{uTime:{value:0},uLife:{value:0},uSeed:{value:i*17.3}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false})
       const flash=new T.Group(),a=new T.Mesh(boltGeometry,material),b=new T.Mesh(boltGeometry,material)
       b.rotation.y=Math.PI/2;flash.add(a,b);flash.visible=false
-      const scar=new T.Mesh(new T.RingGeometry(.65,1,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#bfdcff',transparent:true,opacity:0,depthWrite:false}))
+      const scar=new T.Mesh(new T.RingGeometry(.65,1,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:new T.Color('#bfdcff').multiplyScalar(1.45),transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}))
       scar.scale.setScalar(rules.boltRadius);scar.position.y=.095
       root.add(warning,flash,scar);root.visible=false;this.root.add(root)
       return {root,warning,flash,scar,point:new T.Vector3(),age:0,fuse:1,struck:false,active:false}
@@ -172,7 +171,10 @@ export class StormBossEffects {
     for(const bolt of this.bolts) {
       if(!bolt.active)continue
       bolt.age+=dt
-      if(!bolt.struck&&bolt.age>=bolt.fuse) { bolt.struck=true;struck.push(bolt);bolt.warning.visible=false;bolt.flash.visible=true;bolt.scar.visible=true }
+      if(!bolt.struck&&bolt.age>=bolt.fuse) {
+        bolt.struck=true;struck.push(bolt);bolt.warning.visible=false;bolt.flash.visible=true;bolt.scar.visible=true
+        this.strikeLight.position.set(bolt.point.x, 2.2, bolt.point.z);this.strikeFlash = 0.24
+      }
       bolt.warning.material.uniforms.uProgress.value=Math.min(1,bolt.age/bolt.fuse)
       const after=bolt.age-bolt.fuse
       const flashLife=Math.max(0,1-after/.26)
@@ -184,12 +186,16 @@ export class StormBossEffects {
       bolt.scar.material.opacity=bolt.struck?Math.max(0,.8*(1-after/.38)):0
       if(bolt.struck&&after>=.38) { bolt.active=false;bolt.root.visible=false }
     }
+    if(this.strikeFlash>0) {
+      this.strikeFlash=Math.max(0,this.strikeFlash-dt)
+      this.strikeLight.intensity=(this.strikeFlash/.24)*24
+    }
     const inVortex=this.vortexActive&&this.vortexAge>=.25&&this.vortexAge<rules.vortexDuration&&this.vortices.some(v=>v.point.distanceToSquared(player)<=rules.vortexRadius**2)
     return {struck,inVortex}
   }
 
   clear() {
-    this.vortexAge=100;this.vortexActive=false
+    this.vortexAge=100;this.vortexActive=false;this.strikeFlash=0;this.strikeLight.intensity=0
     for(const v of this.vortices)v.root.visible=false
     for(const b of this.bolts){b.active=false;b.root.visible=false;b.flash.visible=false;b.warning.visible=false}
   }

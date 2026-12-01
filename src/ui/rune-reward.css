@@ -59,6 +59,7 @@
 .hud .rune-reward-equip:active { translate:0 3px; }
 .rune-reward button:focus-visible { outline:3px solid #fff8d7; outline-offset:5px; }
 .rune-reward-choice { margin-bottom:24px; }
+.rune-reward-sword { margin:-10px 0 18px; color:#a5ecff; font-size:13px; line-height:1.45; }
 .rune-reward-hint { margin:0 0 12px; font-size:13px; color:#ded9e9; }
 .rune-reward-slots { display:flex; justify-content:center; gap:12px; }
 .hud .rune-reward-slots button { display:flex; align-items:center; gap:9px; flex:1; max-width:216px; min-width:0; padding:11px; border:2px solid #777386; border-radius:13px; background:#242536dc; color:#e1dbe8; text-align:left; font-size:11px; cursor:pointer; }
@@ -78,7 +79,8 @@
   .rune-reward { padding:16px 24px; }
   .rune-reward-content { width:min(690px,100%); display:grid; grid-template-columns:210px 1fr; column-gap:28px; align-items:center; }
   .rune-reward-art { grid-column:1; grid-row:1 / span 6; width:210px; height:230px; }
-  .rune-reward-eyebrow,.rune-reward h2,.rune-reward-source,#reward-rune-description,.rune-reward-choice,.rune-reward-equip { grid-column:2; }
+  .rune-reward-eyebrow,.rune-reward h2,.rune-reward-source,#reward-rune-description,.rune-reward-sword,.rune-reward-choice,.rune-reward-equip { grid-column:2; }
+  .rune-reward-sword { margin:0 0 10px; }
   .rune-reward h2 { font-size:28px; }
   .rune-reward-eyebrow { font-size:11px; margin-bottom:9px; }
   .rune-reward-source { margin-bottom:12px; }

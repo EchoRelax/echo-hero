@@ -11,7 +11,7 @@ export class GolemModel implements BossModel {
   private static asset: GLTF
 
   static async preload() {
-    const asset = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/golem.glb?v=6k-rig-1`)
+    const asset = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/golem.glb?v=6k-rig-2`)
     for (const name of ['Idle', 'Walk', 'Attack']) {
       if (!asset.animations.some(clip => clip.name === name)) throw new Error(`Golem animation ${name} is missing`)
     }

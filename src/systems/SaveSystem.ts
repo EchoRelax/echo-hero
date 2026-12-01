@@ -6,11 +6,12 @@ import { runeIds, runes, type RuneSlots, type RuneId } from '../config/runes'
 import { zones } from '../config/zones'
 import { newQuests, quests, type QuestProgress } from './QuestSystem'
 import type { HuntRecord } from './HuntReadiness'
-import { gameStorage } from '../platform/CrazyGames'
-import {newEchoProgress,readEcho,type EchoProgress} from './EchoHunt'
+import { gameStorage } from '../platform'
+import { readGlacier, type GlacierProgress } from './GlacierProgress'
+import { newCampState, readCampState, type CampState } from '../config/camp'
 
 const key = 'echo-hunt-progress'
-const version = 8
+const version = 10
 
 export interface HuntSave {
   progress: ProgressData
@@ -18,8 +19,10 @@ export interface HuntSave {
   slots: RuneSlots
   quests: QuestProgress
   hunt: HuntRecord
-  echo?: EchoProgress
+  glacier: GlacierProgress
+  camp: CampState
   grantedRunes?: RuneId[]
+  boostSeconds?: number
 }
 
 function isCount(value: unknown): value is number {
@@ -42,19 +45,27 @@ export class SaveSystem {
       const raw = gameStorage.getItem(key)
       if (raw) {
         const save = JSON.parse(raw)
-        if ([1, 2, 3, 4, 5, 6, 7, version].includes(save?.version) && isProgress(save.progress)) {
+        if ([1, 2, 3, 4, 5, 6, 7, 8, 9, version].includes(save?.version) && isProgress(save.progress)) {
           const defeatedBosses: BossId[] = []
           if (save.version >= 2 && Array.isArray(save.defeatedBosses)) {
             for (const zone of zones) {
               if (save.defeatedBosses.includes(zone.boss)) defeatedBosses.push(zone.boss)
             }
           }
+          const glacierUnlocked = defeatedBosses.length === zones.length
+          if (glacierUnlocked && save.defeatedBosses.includes('frostYeti')) defeatedBosses.push('frostYeti')
+          const camp = readCampState(save.camp)
           const slots: RuneSlots = [null, null]
-          const grantedRunes=Array.isArray(save.grantedRunes)?runeIds.filter(id=>save.grantedRunes.includes(id)):[]
+          const grantedRunes = Array.isArray(save.grantedRunes) ? runeIds.filter(id => save.grantedRunes.includes(id)) : []
           const rawSlots = save.version === 2 ? [save.equippedRune] : save.slots
           if (Array.isArray(rawSlots)) {
             for (const slot of [0, 1] as const) {
-              const rune = runeIds.find(id => id === rawSlots[slot] && (defeatedBosses.includes(runes[id].unlock)||grantedRunes.includes(id)))
+              const rune = runeIds.find(id => {
+                if (id !== rawSlots[slot]) return false
+                if (grantedRunes.includes(id)) return true
+                const req = runes[id].unlock
+                return req === 'altar' ? camp.levels.altar >= 1 : defeatedBosses.includes(req)
+              })
               if (rune && !slots.includes(rune)) slots[slot] = rune
             }
           }
@@ -94,21 +105,29 @@ export class SaveSystem {
           const reached = Math.floor(progress.level / 5)
           progress.milestonePaid = isCount(save.progress.milestonePaid) ? Math.min(reached, save.progress.milestonePaid) : reached
           progress.talents = { ...newProgress().talents }
-          let remaining = reached
+          progress.legacyTalents = {}
+          progress.talentsEarned = isCount(save.progress.talentsEarned)
+            ? Math.min(progress.level - 1, save.progress.talentsEarned)
+            : reached
+          let remaining = progress.talentsEarned
           for (const key of talentKeys) {
             const rank = save.progress.talents?.[key]
             if (isCount(rank)) {
               progress.talents[key] = Math.min(remaining, rank)
+              const legacy = save.version < 9 ? rank : save.progress.legacyTalents?.[key]
+              if (isCount(legacy)) progress.legacyTalents[key] = Math.min(progress.talents[key], legacy)
               remaining -= progress.talents[key]
             }
           }
-          return { progress, defeatedBosses, slots, quests: questProgress, hunt,echo:readEcho(save.echo,defeatedBosses.length===3),grantedRunes }
+          const boostSeconds = typeof save.boostSeconds === 'number' && Number.isFinite(save.boostSeconds) && save.boostSeconds > 0
+            ? Math.min(3600, save.boostSeconds) : 0
+          return { progress, defeatedBosses, slots, quests: questProgress, hunt, glacier: readGlacier(save.glacier, save.echo, glacierUnlocked), camp, grantedRunes, boostSeconds }
         }
       }
     } catch {
       // Invalid JSON or browser storage disabled.
     }
-    return { progress: newProgress(), defeatedBosses: [], slots: [null, null], quests: newQuests(), hunt: { campKills: {}, firstBossSeconds: 0 },echo:newEchoProgress() }
+    return { progress: newProgress(), defeatedBosses: [], slots: [null, null], quests: newQuests(), hunt: { campKills: {}, firstBossSeconds: 0 }, glacier: readGlacier(null, null, false), camp: newCampState(), boostSeconds: 0 }
   }
 
   reset() {

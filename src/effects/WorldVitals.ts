@@ -18,7 +18,7 @@ export class WorldVitals {
   private time = 0
   private widgets: EnemyWidget[]
 
-  constructor(scene: T.Scene, private root: HTMLElement) {
+  constructor(scene: T.Object3D, private root: HTMLElement) {
     const geometry = new T.PlaneGeometry(1, 1)
     this.frame = new T.Mesh(geometry, new T.MeshBasicMaterial({ color: '#303944', toneMapped: false }))
     this.fill = new T.Mesh(geometry, new T.MeshBasicMaterial({ color: '#9ff16d', toneMapped: false }))
@@ -51,7 +51,7 @@ export class WorldVitals {
     this.frame.visible = this.fill.visible = player.health.alive
     this.frame.quaternion.copy(camera.quaternion)
     this.fill.quaternion.copy(camera.quaternion)
-    this.frame.position.copy(player.position).setY(2.16)
+    this.frame.position.copy(player.position).setY(player.position.y + 2.16)
     this.frame.scale.set(0.84, 0.125, 1)
     this.fill.position.copy(this.frame.position).addScaledVector(this.right, -0.78 * (1 - fraction) * 0.5).addScaledVector(this.forward, 0.012)
     this.fill.scale.set(0.78 * fraction, 0.073, 1)
@@ -67,7 +67,7 @@ export class WorldVitals {
       const widget = this.widgets[slot++]
       const health = t`${Math.ceil(enemy.health.current)} / ${enemy.health.max} HP`
       if (widget.bar.getAttribute('aria-valuetext') !== health) widget.bar.setAttribute('aria-valuetext', health)
-      const coins = String(enemy.config.gold)
+      const coins = String(enemy.goldReward)
       if (widget.gold.textContent !== coins) widget.gold.textContent = coins
       widget.bar.max = enemy.health.max
       widget.bar.value = enemy.health.current

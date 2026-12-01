@@ -11,7 +11,7 @@ const flash = new T.Color('#b7774b'), energy = new T.Color('#148c99')
 export class Boss2Model implements BossModel {
   private static asset: GLTF
   static async preload() {
-    const asset = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/boss2.glb?v=8k-stone-2`)
+    const asset = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/boss2.glb?v=8k-stone-3`)
     for (const name of poses) if (!asset.animations.some(clip => clip.name === name)) throw Error(`Boss2 animation ${name} is missing`)
     this.asset = asset
   }

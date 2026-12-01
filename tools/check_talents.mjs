@@ -1,40 +1,50 @@
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
+
 const require=createRequire(join(process.env.TEMP,'echo-hero-qa','package.json'))
 const {chromium}=require('playwright')
 const browser=await chromium.launch({headless:true,channel:'msedge'})
-const errors=[]
-for(const [width,height] of [[1440,900],[390,844],[320,740],[844,390]]){
- for(const language of ['ru','en']){
-  const context=await browser.newContext({viewport:{width,height},hasTouch:width<900})
-  await context.addInitScript(lang=>{
-   localStorage.setItem('echo-hunt-settings',JSON.stringify({language:lang}))
-   if(!localStorage.getItem('echo-hunt-progress'))localStorage.setItem('echo-hunt-progress',JSON.stringify({version:5,progress:{level:5,xp:0,gold:500,cargo:0,baseUnlocked:true,milestonePaid:1,upgrades:{damage:19,health:5,capacity:4,speed:0,pickup:0}},defeatedBosses:[],slots:[null,null],quests:{completed:0,kills:{valley:5,canyon:0,ruins:0},visited:['valley']},hunt:{campKills:{}}}))
-  },language)
-  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message))
-  await page.goto('http://127.0.0.1:5173/');await page.locator('.open-upgrades').waitFor()
-  assert.equal(await page.locator('.talent-badge').textContent(),'1')
-  await page.locator('.open-upgrades').click()
-  await page.locator('.talent-toggle').click()
+try {
+ for(const [width,height] of [[1440,900],[390,844],[320,740],[844,390]]) {
+  const page=await browser.newPage({viewport:{width,height}})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  await page.addInitScript(()=>{
+   if(localStorage.getItem('echo-hunt-progress'))return
+   localStorage.setItem('echo-hunt-progress',JSON.stringify({
+    version:8,progress:{level:5,xp:89,gold:500,baseUnlocked:true,milestonePaid:1,talents:{warrior:1,resilience:0,gatherer:0},upgrades:{damage:19,health:5,speed:0,pickup:0}},
+    defeatedBosses:[],slots:[null,null]
+   }))
+  })
+  await page.goto('http://127.0.0.1:5176/')
+  await page.locator('.dev-toggle').waitFor()
+  await page.keyboard.press('F2')
+  await page.locator('[data-xp] input').fill('1')
+  await page.locator('[data-xp] button').click()
+  await page.locator('.talent-overlay').waitFor()
+  await page.keyboard.press('F2')
+  assert.equal(await page.locator('.level').textContent(),'6')
   assert.equal(await page.locator('.talent-choice:visible').count(),3)
-  assert.equal(await page.locator('.talent-choice svg.ui-icon').count(),3)
-  assert.equal(await page.locator('#talent-title').textContent(),language==='ru'?'Таланты':'Talents')
-  const layout=await page.locator('.talent-section').evaluate(n=>({overflow:n.scrollWidth>n.clientWidth,bodyOverflow:n.closest('.modal-body').scrollWidth>n.closest('.modal-body').clientWidth}))
-  assert.deepEqual(layout,{overflow:false,bodyOverflow:false})
-  if(language==='ru')await page.screenshot({path:`art/ui/talents-${width}x${height}.png`})
-  await page.locator('[data-talent="warrior"]').click()
-  assert.equal(await page.locator('.talent-choice:visible').count(),0)
-  assert(await page.locator('.talent-summary').textContent().then(t=>t.includes('+3%')))
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('echo-hunt-progress')).progress.talents.warrior),1)
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('echo-hunt-progress')).version),6)
-  await page.locator('.close-upgrades').click()
-  assert(await page.locator('.talent-badge').isHidden())
-  await page.reload();await page.locator('.open-upgrades').waitFor();await page.locator('.open-upgrades').click()
-  assert(await page.locator('.talent-summary').textContent().then(t=>t.includes('+3%')))
-  assert.equal(await page.locator('.talent-choice:visible').count(),0)
-  console.log(`${width}x${height} ${language}: old save credit, icons, choice, layout and reload passed`)
-  await context.close()
+  assert(await page.locator('.quest-tracker').isHidden())
+  assert.equal(await page.locator('.talent-draft').evaluate(el=>el.scrollWidth>el.clientWidth),false)
+  const bounds=await page.locator('.status-cluster').boundingBox()
+  assert(bounds.x>=0&&bounds.x+bounds.width<=width)
+  await page.waitForFunction(()=>[...document.querySelectorAll('.talent-choice')].every(card=>getComputedStyle(card).opacity==='1'))
+  await page.screenshot({path:`art/ui/talents-${width}x${height}.png`})
+  await page.keyboard.press('Tab')
+  assert.equal(await page.locator('[data-talent="warrior"]').evaluate(el=>document.activeElement===el),true)
+  await page.keyboard.press('Enter')
+  await page.locator('.talent-overlay').waitFor({state:'hidden'})
+  const save=await page.evaluate(()=>JSON.parse(localStorage.getItem('echo-hunt-progress')))
+  assert.equal(save.version,10)
+  assert.equal(save.progress.talents.warrior,2)
+  assert.equal(save.progress.talentsEarned,2)
+  await page.reload()
+  await page.locator('.open-upgrades').click()
+  assert.equal(await page.locator('.talent-choice:visible,.talent-toggle').count(),0)
+  assert.deepEqual(errors,[])
+  console.log(`PASS: ${width}x${height} level 6 draft, save migration, keyboard, layout and reload`)
+  await page.close()
  }
-}
-await browser.close();assert.deepEqual(errors,[])
+}finally{await browser.close()}

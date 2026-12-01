@@ -42,16 +42,19 @@ function lootGeometry(kind: LootKind) {
   return geometry
 }
 
+const poolSize = 64
+const maxTrailSegments = poolSize * 2
+
 export class LootSystem {
   private readonly pool: Record<LootKind, Drop[]>
   private readonly offset = new T.Vector3()
   private readonly trail = new T.BufferGeometry()
-  private readonly trailPositions = new T.BufferAttribute(new Float32Array(48 * 6), 3).setUsage(T.DynamicDrawUsage)
-  private readonly trailColors = new T.BufferAttribute(new Float32Array(48 * 6), 3).setUsage(T.DynamicDrawUsage)
+  private readonly trailPositions = new T.BufferAttribute(new Float32Array(maxTrailSegments * 6), 3).setUsage(T.DynamicDrawUsage)
+  private readonly trailColors = new T.BufferAttribute(new Float32Array(maxTrailSegments * 6), 3).setUsage(T.DynamicDrawUsage)
   private trailCount = 0
   private previous = new T.Vector3()
 
-  constructor(scene: T.Scene) {
+  constructor(scene: T.Object3D) {
     this.pool = { xp: this.createPool(scene, 'xp'), gold: this.createPool(scene, 'gold') }
     this.trail.setAttribute('position', this.trailPositions)
     this.trail.setAttribute('color', this.trailColors)
@@ -84,23 +87,40 @@ export class LootSystem {
     if (gold > 0) this.drop('gold', point, gold, 0.3)
   }
 
+  clear() {
+    for (const drops of Object.values(this.pool)) {
+      for (const drop of drops) {
+        drop.mesh.visible = false
+        drop.amount = 0
+        drop.age = 0
+        drop.attracted = false
+      }
+    }
+    this.trailCount = 0
+    this.trail.setDrawRange(0, 0)
+  }
+
   update(dt: number, player: T.Vector3, radius: number, collect: (kind: LootKind, amount: number) => number, goldSpace: () => number) {
     this.trailCount = 0
     for (const drops of Object.values(this.pool)) {
       for (const drop of drops) {
         if (!drop.mesh.visible) continue
         const full = drop.kind === 'gold' && goldSpace() <= 0
-        drop.age = full ? Math.min(30, drop.age + dt) : drop.age + dt
+        drop.age += dt
         if (full) drop.attracted = false
-        if (drop.kind === 'xp' && drop.age > 60 && !drop.attracted) {
-          drop.mesh.visible = false
-          continue
-        }
         const point = drop.mesh.position
         this.offset.set(player.x - point.x, 0, player.z - point.z)
         const distance = this.offset.lengthSq()
+        if (!drop.attracted && (
+          (drop.kind === 'xp' && drop.age > 60) ||
+          (drop.kind === 'gold' && drop.age > 90 && distance > 28 ** 2)
+        )) {
+          drop.mesh.visible = false
+          drop.amount = 0
+          continue
+        }
         if (!full && drop.age >= 0.24 && distance <= radius ** 2) drop.attracted = true
-        if (drop.attracted && distance < 0.18 ** 2) {
+        if (drop.attracted && distance < 0.32 ** 2) {
           const accepted = collect(drop.kind, drop.amount)
           drop.amount -= accepted
           drop.mesh.visible = drop.amount > 0
@@ -109,7 +129,7 @@ export class LootSystem {
         }
         this.previous.copy(point)
         if (drop.attracted) {
-          point.add(this.offset.clampLength(0, dt * 13))
+          point.add(this.offset.clampLength(0, dt * 15))
           point.y = T.MathUtils.damp(point.y, 0.95, 13, dt)
           this.writeTrail(point, drop.kind)
         } else {
@@ -126,6 +146,7 @@ export class LootSystem {
   }
 
   private writeTrail(point: T.Vector3, kind: LootKind) {
+    if (this.trailCount + 2 > maxTrailSegments * 2) return
     const index = this.trailCount
     const color = glint[kind]
     const length = 2.1
@@ -136,10 +157,10 @@ export class LootSystem {
     this.trailCount += 2
   }
 
-  private createPool(scene: T.Scene, kind: LootKind) {
+  private createPool(scene: T.Object3D, kind: LootKind) {
     const geometry = lootGeometry(kind)
     const material = new T.MeshStandardMaterial({ vertexColors: true, emissive: glint[kind], emissiveIntensity: 0.21, flatShading: true, roughness: 0.49 })
-    return Array.from({ length: 24 }, (): Drop => {
+    return Array.from({ length: poolSize }, (): Drop => {
       const mesh = new T.Mesh(geometry, material)
       mesh.visible = false
       scene.add(mesh)
@@ -149,11 +170,32 @@ export class LootSystem {
 
   private drop(kind: LootKind, point: T.Vector3, amount: number, sideways: number) {
     const pool = this.pool[kind]
-    const drop = pool.find(item => !item.mesh.visible)
+    let drop = pool.find(item => !item.mesh.visible)
     if (!drop) {
-      const nearest = pool.reduce((a, b) => a.mesh.position.distanceToSquared(point) < b.mesh.position.distanceToSquared(point) ? a : b)
-      nearest.amount += amount
-      return
+      // Only merge into an existing pile if it is right next to this kill; otherwise recycle the farthest stale drop.
+      let nearestLocal: Drop | undefined
+      let nearestLocalDist = 4.5 ** 2
+      let farthest = pool[0]
+      let farthestDist = -1
+      for (const item of pool) {
+        const distSq = item.mesh.position.distanceToSquared(point)
+        if (!item.attracted && distSq < nearestLocalDist) {
+          nearestLocalDist = distSq
+          nearestLocal = item
+        }
+        const score = distSq + (item.attracted ? -1e6 : 0) + item.age * 4
+        if (score > farthestDist) {
+          farthestDist = score
+          farthest = item
+        }
+      }
+      if (nearestLocal) {
+        nearestLocal.amount += amount
+        nearestLocal.scale = Math.min(1.27, 0.90 + Math.log2(Math.max(1, nearestLocal.amount)) * 0.065)
+        nearestLocal.age = Math.min(nearestLocal.age, 0.25)
+        return
+      }
+      drop = farthest
     }
     drop.mesh.position.set(point.x + sideways, 0.30, point.z)
     drop.mesh.rotation.set(0, point.x + point.z, 0)

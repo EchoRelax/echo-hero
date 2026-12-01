@@ -21,6 +21,8 @@ export class StoneBossEffects {
   readonly waves: StoneWave[]
   readonly lane: GroundWarning
   private core: T.Mesh<T.IcosahedronGeometry, T.MeshBasicMaterial>
+  private coreLight: T.PointLight
+  private eruptLight: T.PointLight
   private orbit: T.Group
   private shock: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
   private shockAge = 10
@@ -45,9 +47,30 @@ export class StoneBossEffects {
       rock.scale.multiplyScalar(.32)
       rock.position.set(Math.cos(i * Math.PI / 4) * 1.35, .25 + (i % 3) * .22, Math.sin(i * Math.PI / 4) * 1.35)
     })
-    this.core = new T.Mesh(new T.IcosahedronGeometry(.19, 1), new T.MeshBasicMaterial({ color: '#89ffff', transparent: true, opacity: 0, depthWrite: false }))
-    this.root.add(this.core)
-    this.shock = new T.Mesh(new T.RingGeometry(.82, 1, 48).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#d5c09a', transparent: true, depthWrite: false }))
+    this.core = new T.Mesh(
+      new T.IcosahedronGeometry(.22, 1),
+      new T.MeshBasicMaterial({
+        color: new T.Color('#89ffff').multiplyScalar(1.7),
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        toneMapped: false,
+      }),
+    )
+    this.coreLight = new T.PointLight('#6ef0ff', 0, 11, 1.7)
+    this.eruptLight = new T.PointLight('#ffaa55', 0, 14, 1.6)
+    this.root.add(this.core, this.coreLight, this.eruptLight)
+    this.shock = new T.Mesh(
+      new T.RingGeometry(.76, 1, 48).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({
+        color: new T.Color('#ffd38a').multiplyScalar(1.4),
+        transparent: true,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+        toneMapped: false,
+      }),
+    )
     this.shock.visible = false;this.root.add(this.shock)
   }
 
@@ -61,6 +84,7 @@ export class StoneBossEffects {
         wave ? .3 + Math.floor(i / 3) * .28 : .25 + (i % 3) * .26,
         wave ? (Math.floor(i / 3) - 1) * .30 : Math.sin(angle) * .52)
       rock.rotation.set(i * .7, angle, i * .35);rock.scale.set(scale, scale * (wave ? 1 : 1.6), scale)
+      rock.castShadow = true;rock.receiveShadow = true
       group.add(rock)
     }
     const dust = new T.Mesh(dustGeometry, new T.MeshBasicMaterial({ color: '#b59a76', transparent: true, opacity: .18, depthWrite: false }))
@@ -79,6 +103,7 @@ export class StoneBossEffects {
   erupt(origin: T.Vector3) {
     for (const e of this.eruptions) { e.age = 0;e.rocks.visible = true;e.rocks.scale.y = .04;e.rocks.position.y = -.12;e.warning.root.visible = false }
     this.shock.position.copy(origin).setY(.09);this.shockAge = 0;this.shock.visible = true;this.shock.scale.setScalar(.5);this.shock.material.opacity = 1
+    this.eruptLight.position.set(origin.x, 1.8, origin.z);this.eruptLight.intensity = 18
   }
 
   markLane(origin: T.Vector3, angle: number, progress: number) {
@@ -96,7 +121,9 @@ export class StoneBossEffects {
   charge(origin: T.Vector3, angle: number, power: number, time: number) {
     this.core.visible = this.orbit.visible = power > 0
     this.core.position.copy(origin).add(new T.Vector3(Math.sin(angle) * .48, 2.45, Math.cos(angle) * .48))
-    this.core.material.opacity = power * (.5 + .15 * Math.sin(time * 15));this.core.scale.setScalar(.6 + power * .7)
+    this.core.material.opacity = power * (.65 + .2 * Math.sin(time * 15));this.core.scale.setScalar(.6 + power * .75)
+    this.coreLight.position.copy(this.core.position)
+    this.coreLight.intensity = power * (14 + 4 * Math.sin(time * 15))
     this.orbit.position.copy(origin).setY(.8 + power * .6);this.orbit.rotation.y = time * 1.5
     this.orbit.scale.setScalar(.65 + power * .35)
   }
@@ -123,12 +150,14 @@ export class StoneBossEffects {
     }
     this.shockAge += dt;this.shock.visible = this.shockAge < .5
     this.shock.scale.setScalar(.5 + this.shockAge * 8);this.shock.material.opacity = Math.max(0, 1 - this.shockAge * 2)
+    this.eruptLight.intensity = Math.max(0, 1 - this.shockAge * 2.4) * 18
   }
 
   clear() {
     for (const e of this.eruptions) { e.age = 10;e.rocks.visible = e.warning.root.visible = false }
     for (const wave of this.waves) wave.root.visible = false
     this.lane.root.visible = this.orbit.visible = this.core.visible = this.shock.visible = false
+    this.coreLight.intensity = this.eruptLight.intensity = 0
     this.shockAge = 10
   }
 }

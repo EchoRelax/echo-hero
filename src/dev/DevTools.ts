@@ -24,7 +24,7 @@ export class DevTools {
       <form data-gold><label class="dev-select">Золото<input name="amount" aria-label="Количество золота" type="number" min="1" max="1000000" step="1" value="1000" required></label><button class="dev-primary" type="submit">Получить золото</button></form>
       <form data-xp><label class="dev-select">Опыт<input name="amount" aria-label="Количество опыта" type="number" min="1" max="1000000" step="1" value="1000" required></label><button class="dev-primary" type="submit">Получить опыт</button></form>
       <fieldset><legend>Выдать руну</legend>
-        <label class="dev-select">Руна<select data-rune aria-label="Руна"><option value="root">Корни</option><option value="fire">Огонь</option><option value="lightning">Молния</option></select></label>
+        <label class="dev-select">Руна<select data-rune aria-label="Руна"><option value="root">Корни</option><option value="fire">Огонь</option><option value="lightning">Молния</option><option value="ice">Лёд</option></select></label>
         <label class="dev-select">Слот<select data-slot aria-label="Слот руны"><option value="0">1</option><option value="1">2</option></select></label>
         <button type="button" data-grant-rune>Выдать и надеть</button>
       </fieldset>
