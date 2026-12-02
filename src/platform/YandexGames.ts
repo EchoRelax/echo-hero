@@ -180,9 +180,11 @@ export class YandexGamesPlatform implements GamePlatform {
   private async hydrateStorage() {
     const fallback = this.safeStorage ?? safeLocalStorage()
     let cloudData: Record<string, unknown> | undefined
+    let cloudReadSucceeded = false
     if (this.player) {
       try {
         cloudData = await withTimeout(this.player.getData(saveKeys), 5000, 'Yandex getData timed out')
+        cloudReadSucceeded = true
       } catch (error) {
         console.warn('Yandex cloud data read failed', error)
       }
@@ -223,13 +225,13 @@ export class YandexGamesPlatform implements GamePlatform {
         this.cache.delete(key)
         try { fallback?.removeItem(key) } catch { /* ignore */ }
         this.dirty = true
-        this.flush()
+        void this.flush()
       },
     }
 
-    if (migrated && this.player) {
+    if (migrated && this.player && cloudReadSucceeded) {
       this.dirty = true
-      this.flush()
+      void this.flush()
     }
   }
 
@@ -239,23 +241,24 @@ export class YandexGamesPlatform implements GamePlatform {
     if (this.flushTimer !== undefined) return
     this.flushTimer = setTimeout(() => {
       this.flushTimer = undefined
-      this.flush()
+      void this.flush()
     }, cloudDebounceMs)
   }
 
-  flush() {
+  flush(): Promise<void> {
     if (this.flushTimer !== undefined) {
       clearTimeout(this.flushTimer)
       this.flushTimer = undefined
     }
-    if (!this.dirty || !this.player) return
+    if (!this.dirty || !this.player) return Promise.resolve()
     this.dirty = false
     const payload: Record<string, string> = {}
     for (const key of saveKeys) {
       const value = this.cache.get(key)
       if (value !== undefined) payload[key] = value
     }
-    void this.player.setData(payload, true).catch(error => {
+    return this.player.setData(payload, true).catch(error => {
+      this.dirty = true
       console.warn('Yandex cloud save failed', error)
     })
   }
@@ -325,24 +328,35 @@ export class YandexGamesPlatform implements GamePlatform {
 
     return new Promise<AdResult>(resolve => {
       let settled = false
+      let timer = setTimeout(() => {
+        console.warn(`Yandex ${type} ad timed out before opening`)
+        finish('error')
+      }, 12_000)
       const finish = (result: AdResult) => {
         if (settled) return
         settled = true
+        clearTimeout(timer)
         this.adInProgress = false
         this.adMuted = false
         this.notifyAudio()
         resolve(result)
+      }
+      const onOpened = () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          console.warn(`Yandex ${type} ad timed out while open`)
+          finish('error')
+        }, 90_000)
+        this.adMuted = true
+        this.notifyAudio()
+        this.setGameplay(false)
       }
 
       try {
         if (type === 'midgame') {
           adv.showFullscreenAdv!({
             callbacks: {
-              onOpen: () => {
-                this.adMuted = true
-                this.notifyAudio()
-                this.setGameplay(false)
-              },
+              onOpen: onOpened,
               onClose: () => finish('completed'),
               onError: error => {
                 console.warn('Yandex fullscreen ad error', error)
@@ -355,11 +369,7 @@ export class YandexGamesPlatform implements GamePlatform {
           let rewarded = false
           adv.showRewardedVideo!({
             callbacks: {
-              onOpen: () => {
-                this.adMuted = true
-                this.notifyAudio()
-                this.setGameplay(false)
-              },
+              onOpen: onOpened,
               onRewarded: () => { rewarded = true },
               onClose: () => finish(rewarded ? 'completed' : 'error'),
               onError: error => {

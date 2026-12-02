@@ -35,9 +35,14 @@ export class TouchStick {
       const bounds = this.pad.getBoundingClientRect()
       this.centerX = bounds.left + bounds.width / 2
       this.centerY = bounds.top + bounds.height / 2
-      this.radius = bounds.width * 0.34
+      this.radius = Math.max(1, bounds.width * 0.34)
       this.pointer = event.pointerId
-      this.pad.setPointerCapture(event.pointerId)
+      try {
+        this.pad.setPointerCapture(event.pointerId)
+      } catch {
+        this.clear()
+        return
+      }
       this.pad.classList.add('engaged')
       this.move(event)
     })

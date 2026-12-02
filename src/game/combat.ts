@@ -29,8 +29,10 @@ export class Health {
   }
 
   grow(maximum: number) {
-    this.current += maximum - this.maximum
+    const delta = maximum - this.maximum
     this.maximum = maximum
+    if (delta > 0) this.current += delta
+    if (this.current > 0) this.current = Math.min(this.maximum, Math.max(1, this.current))
   }
 
   setMax(maximum: number) {

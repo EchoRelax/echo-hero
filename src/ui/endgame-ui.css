@@ -164,7 +164,7 @@
 }
 .hud .upgrades-panel .upgrade-buy.ad-upgrade svg { width: 16px; height: 16px; }
 .ad-scrim:not([hidden]) {
-  position: absolute; inset: 0; z-index: 120;
+  position: absolute; inset: 0; z-index: 120; pointer-events: auto;
   display: grid; place-items: center; padding: 20px;
   background: #101528b8; backdrop-filter: blur(4px);
 }

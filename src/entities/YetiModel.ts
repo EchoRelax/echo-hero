@@ -49,6 +49,10 @@ export class YetiModel implements BossModel {
     }
   }
 
+  dispose() {
+    this.eyes.dispose()
+  }
+
   animate(time: number, charge: number, impact: number, enraged: boolean, hit: boolean, moving = false, special = false) {
     const step = moving ? Math.sin(time * 9) : 0
     this.torso.position.y = Math.sin(time * 3) * .04 + Math.abs(step) * .09

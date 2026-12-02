@@ -100,10 +100,10 @@ export class Enemy {
       this.defeat = Math.min(1, this.defeat + dt * 3)
     } else if (this.state === 'dash') {
       this.timer -= dt
-      const speed = (dash ?? 0) * dt * (this.slowTime > 0 ? 1 - this.slowFraction : 1)
-      world.move(this.position, this.attackDirection.x * speed, this.attackDirection.z * speed, 0.43, this.zone)
+      const dashSpeed = (dash ?? 0) * dt * (this.slowTime > 0 ? 1 - this.slowFraction : 1)
+      world.move(this.position, this.attackDirection.x * dashSpeed, this.attackDirection.z * dashSpeed, 0.43, this.zone)
       moving = true
-      if (this.timer <= 0) dealt = damage
+      if (this.position.distanceTo(player) <= range + 0.35) dealt = damage
       if (dealt || this.timer <= 0) {
         this.state = 'chase'
         this.timer = recovery
@@ -117,7 +117,7 @@ export class Enemy {
           this.state = 'dash'
           this.timer = 0.38
         } else {
-          dealt = damage
+          if (distance <= range + 0.45) dealt = damage
           this.state = 'chase'
           this.timer = recovery
         }

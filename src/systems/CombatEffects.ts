@@ -18,7 +18,6 @@ interface EchoWave {
   maxLength: number
   width: number
   damage: number
-  targets: readonly CombatTarget[]
   hitSet: Set<CombatTarget>
   synergy?: Synergy
   lightningFired: boolean
@@ -26,6 +25,7 @@ interface EchoWave {
 
 export interface SpellOutput {
   hit(target: CombatTarget, damage: number, element: RuneId): void
+  pull(target: CombatTarget, dx: number, dz: number): void
   burst(point: Vector3, element: RuneId, radius: number): void
   arc(from: Vector3, to: Vector3): void
   icefall(point: Vector3): void
@@ -35,7 +35,7 @@ export interface SpellOutput {
 
 export class CombatEffects {
   private statuses = new Map<CombatTarget, Status>()
-  private icefalls: { point: Vector3; targets: readonly CombatTarget[]; time: number }[] = []
+  private icefalls: { point: Vector3; time: number }[] = []
   private waves: EchoWave[] = []
   private detonating = new Set<CombatTarget>()
 
@@ -98,7 +98,7 @@ export class CombatEffects {
     }
   }
 
-  update(dt: number) {
+  update(dt: number, targets: readonly CombatTarget[]) {
     for (const [target, status] of this.statuses) {
       if (!target.health.alive) {
         this.statuses.delete(target)
@@ -110,8 +110,9 @@ export class CombatEffects {
         status.untilTick -= dt
         if (status.untilTick <= 0) {
           status.untilTick += effects.fire.tickInterval
-          status.burnTicks--
           this.output.hit(target, effects.fire.tickDamage, 'fire')
+          if (!target.health.alive) continue
+          status.burnTicks--
         }
       }
       if (!status.rooted && !status.chilled && !status.burnTicks) this.statuses.delete(target)
@@ -126,7 +127,7 @@ export class CombatEffects {
       wave.pos.z += wave.dirZ * step
 
       const radiusSq = wave.width ** 2
-      for (const target of wave.targets) {
+      for (const target of targets) {
         if (!target.health.alive || target.targetable === false || wave.hitSet.has(target)) continue
         const dx = target.position.x - wave.pos.x
         const dz = target.position.z - wave.pos.z
@@ -140,6 +141,10 @@ export class CombatEffects {
         else if (wave.synergy === 'echoIce') { dmg += effects.echoIce.bonus; elem = 'ice' }
 
         this.output.hit(target, dmg, elem)
+        if (wave.synergy === 'echoLightning' && !wave.lightningFired) {
+          wave.lightningFired = true
+          this.lightning(target.position, targets, wave.synergy, effects.echoLightning.jumps, target)
+        }
         if (!target.health.alive) continue
 
         if (wave.synergy === 'echoRoot') {
@@ -152,9 +157,6 @@ export class CombatEffects {
         } else if (wave.synergy === 'echoIce') {
           this.status(target).chilled = effects.ice.duration
           target.slow?.(effects.ice.slow, effects.ice.duration)
-        } else if (wave.synergy === 'echoLightning' && !wave.lightningFired) {
-          wave.lightningFired = true
-          this.lightning(target.position, wave.targets, wave.synergy, effects.echoLightning.jumps)
         }
       }
 
@@ -169,7 +171,7 @@ export class CombatEffects {
       const { radius, damage, slow, duration } = effects.ice
       this.output.burst(drop.point, 'ice', radius)
       this.output.shatter(drop.point, 'ice')
-      for (const target of this.inArea(drop.point, drop.targets, radius)) {
+      for (const target of this.inArea(drop.point, targets, radius)) {
         this.output.hit(target, damage, 'ice')
         if (!target.health.alive) continue
         this.status(target).chilled = duration
@@ -180,11 +182,11 @@ export class CombatEffects {
 
   cast(rune: RuneId, origin: Vector3, yaw: number, targets: readonly CombatTarget[], synergy?: Synergy) {
     if (rune === 'echo') {
-      this.launchEchoWave(origin, yaw, targets, synergy, 1)
+      this.launchEchoWave(origin, yaw, synergy, 1)
       return
     }
     if (rune === 'ice') {
-      this.icefalls.push({ point: origin.clone(), targets, time: effects.ice.delay })
+      this.icefalls.push({ point: origin.clone(), time: effects.ice.delay })
       this.output.icefall(origin)
       return
     }
@@ -198,7 +200,7 @@ export class CombatEffects {
   /** Instant elemental burst triggered when hero Dashes with a rune equipped. */
   castDash(rune: RuneId, origin: Vector3, yaw: number, targets: readonly CombatTarget[], synergy?: Synergy) {
     if (rune === 'echo') {
-      this.launchEchoWave(origin, yaw, targets, synergy, 1.25)
+      this.launchEchoWave(origin, yaw, synergy, 1.25)
       return
     }
     if (rune === 'lightning') {
@@ -220,7 +222,7 @@ export class CombatEffects {
     this.castAreaRune(rune, origin, targets, synergy)
   }
 
-  private launchEchoWave(origin: Vector3, yaw: number, targets: readonly CombatTarget[], synergy?: Synergy, scale = 1) {
+  private launchEchoWave(origin: Vector3, yaw: number, synergy?: Synergy, scale = 1) {
     const dirX = Math.sin(yaw)
     const dirZ = Math.cos(yaw)
     const color = synergy === 'echoFire' ? '#ff9d47'
@@ -239,7 +241,6 @@ export class CombatEffects {
       maxLength: effects.echo.length,
       width: effects.echo.width * scale,
       damage: Math.round(effects.echo.damage * (scale > 1 ? 1.15 : 1)),
-      targets,
       hitSet: new Set(),
       synergy,
       lightningFired: false,
@@ -257,14 +258,13 @@ export class CombatEffects {
       if (rune === 'root') {
         status.rooted = effects.root.duration
         target.slow?.(effects.root.slow, effects.root.duration)
-        // Gently pull smaller mobs inward toward the root burst center
+        // Gently pull smaller mobs inward toward the root burst center respecting world collisions
         const dx = origin.x - target.position.x
         const dz = origin.z - target.position.z
         const dist = Math.hypot(dx, dz)
         if (dist > 0.9 && target.slow) {
           const pull = Math.min(effects.root.pull, dist - 0.8)
-          target.position.x += (dx / dist) * pull
-          target.position.z += (dz / dist) * pull
+          this.output.pull(target, (dx / dist) * pull, (dz / dist) * pull)
         }
       } else {
         if (!status.burnTicks) status.untilTick = effects.fire.tickInterval
@@ -276,11 +276,12 @@ export class CombatEffects {
     }
   }
 
-  private lightning(origin: Vector3, targets: readonly CombatTarget[], synergy?: Synergy, customJumps?: number) {
+  private lightning(origin: Vector3, targets: readonly CombatTarget[], synergy?: Synergy, customJumps?: number, exclude?: CombatTarget) {
     const config = effects.lightning
     let point = origin
     let limit = customJumps ?? config.jumps
     const struck = new Set<CombatTarget>()
+    if (exclude) struck.add(exclude)
     for (let i = 0; i < limit; i++) {
       let nearest: CombatTarget | undefined
       let distance = config.reach ** 2
@@ -295,12 +296,13 @@ export class CombatEffects {
       struck.add(nearest)
       this.output.arc(point, nearest.position)
       const status = this.statuses.get(nearest)
+      const detonatePlasma = synergy === 'plasmaBurst' && Boolean(status && status.burnTicks > 0)
+      if (detonatePlasma && status) status.burnTicks = 0
       this.output.hit(nearest, config.damage, 'lightning')
       if (synergy === 'stormVines' && status?.rooted && limit === (customJumps ?? config.jumps)) {
         limit += effects.stormVines.jumps
       }
-      if (synergy === 'plasmaBurst' && status?.burnTicks) {
-        status.burnTicks = 0
+      if (detonatePlasma) {
         const { radius, damage } = effects.plasmaBurst
         this.output.burst(nearest.position, 'lightning', radius)
         this.output.shatter(nearest.position, 'fire')

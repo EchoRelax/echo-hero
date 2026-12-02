@@ -12,7 +12,7 @@ import {
   type BuildingId,
   type CampState,
 } from '../config/camp'
-import { t } from '../i18n'
+import { getLanguage, t } from '../i18n'
 import { coinIcon } from '../ui/CartoonIcons'
 
 const padRadius = 1.65
@@ -111,6 +111,7 @@ export class CampBuildings {
   private coinCursor = 0
   private drainTimer = 0
   private vaultAccum = 0
+  private vaultCollectTimer = 0
   private time = 0
   private projected = new T.Vector3()
   private visible = true
@@ -235,6 +236,7 @@ export class CampBuildings {
     }
 
     this.drainTimer = Math.max(0, this.drainTimer - dt)
+    this.vaultCollectTimer = Math.max(0, this.vaultCollectTimer - dt)
 
     for (const slot of this.slots) {
       const id = slot.def.id
@@ -278,11 +280,14 @@ export class CampBuildings {
 
       const distSq = (playerPos.x - slot.def.x) ** 2 + (playerPos.z - slot.def.z) ** 2
 
-      // Auto-collect passive gold when walking near Treasury
+      // Auto-collect passive gold when walking near Treasury (throttled to avoid per-frame save/SFX spam)
       if (active && id === 'treasury' && this.state.vaultGold >= 1 && distSq <= (padRadius + 1.2) ** 2) {
-        const collected = Math.floor(this.state.vaultGold)
-        this.state.vaultGold -= collected
-        callbacks.collectVault(collected, slot.root.position)
+        if (this.vaultCollectTimer <= 0 || this.state.vaultGold >= treasuryCap(lvl)) {
+          const collected = Math.floor(this.state.vaultGold)
+          this.state.vaultGold -= collected
+          this.vaultCollectTimer = 0.65
+          callbacks.collectVault(collected, slot.root.position)
+        }
       }
 
       // Pour gold into construction pad while standing inside it
@@ -355,7 +360,7 @@ export class CampBuildings {
     const affordable = !maxed && availableGold >= remaining
     const partial = !maxed && availableGold > 0
     const vault = id === 'treasury' ? Math.floor(this.state.vaultGold) : 0
-    const key = `${lvl}:${remaining}:${affordable}:${partial}:${vault}`
+    const key = `${lvl}:${remaining}:${affordable}:${partial}:${vault}:${getLanguage()}`
 
     if (slot.lastTextKey !== key) {
       slot.lastTextKey = key
@@ -385,7 +390,7 @@ export class CampBuildings {
           : `${t(w.name)} (+${Math.round(w.damageBonus * 100)}%)`
       }
       case 'treasury':
-        return `+${treasuryCapacityBonus(next)} · +${treasuryRatePerSec(next)}/s`
+        return `+${treasuryCapacityBonus(next)} · +${treasuryRatePerSec(next)}/${t('s')}`
       case 'altar':
         return level === 0
           ? `${t('Echo Rune')} · +20%`

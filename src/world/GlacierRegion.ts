@@ -72,10 +72,11 @@ export class GlacierRegion {
   private clearEntities() {
     for (const enemy of this.enemies) {
       this.world.scene.remove(enemy.model.root)
+      enemy.model.dispose()
     }
     this.enemies = []
     if (this.boss) {
-      this.boss.remove()
+      this.boss.dispose()
       this.boss = undefined
     }
   }

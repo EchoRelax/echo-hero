@@ -40,7 +40,7 @@ const campLayouts = [
   { id: 'voltarch', zone: 'ruins', name: 'Volt Archway', side: 16, depth: 25, tier: 1, species: ['wisp', 'thunder', 'conductor', 'wisp', 'thunder'] },
   { id: 'ring', zone: 'ruins', name: 'Thunder Ring', side: 11, depth: 41, tier: 2, species: ['tempest', 'conductor', 'tempest', 'conductor', 'tempest', 'conductor'] },
   { id: 'galeedge', zone: 'ruins', name: 'Gale Terrace', side: -21, depth: 40, tier: 2, species: ['conductor', 'tempest', 'thunder', 'conductor', 'tempest'] },
-  { id: 'crown', zone: 'ruins', name: 'Crown Terrace', side: -9, depth: 54, tier: 3, species: ['tempest', 'tempest', 'crown', 'tempest', 'crown', 'tempest'] },
+  { id: 'crown', zone: 'ruins', name: 'Crown Terrace', side: -10, depth: 52, tier: 3, species: ['tempest', 'tempest', 'crown', 'tempest', 'crown', 'tempest'] },
   { id: 'ruinsDen', zone: 'ruins', name: 'Stormlord Sanctum', side: 22, depth: 51, tier: 3, species: ['crown', 'tempest', 'conductor', 'crown'], eliteDen: true },
 ] as const satisfies readonly CampLayout[]
 

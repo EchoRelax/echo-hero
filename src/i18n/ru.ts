@@ -42,6 +42,7 @@ export const ru: Record<string, string> = {
   'Location Bosses': 'Боссы локации',
   'Dash': 'Рывок',
   'Dash (Space)': 'Рывок (Пробел)',
+  'Space': 'Пробел',
   'Combo': 'Комбо',
   '+{0}% gold': '+{0}% золота',
   'Forge': 'Кузница',

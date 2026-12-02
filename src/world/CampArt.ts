@@ -110,7 +110,7 @@ export function buildCampArt(scene: T.Scene, shadows: SceneryShadows, block: (x:
     if (i % 3 === 0) add(new T.DodecahedronGeometry(.22), '#9b9d7b', [x, .13, z], [1.5, .65, 1])
     else for (let j = 0; j < 3; j++) add(new T.ConeGeometry(.08, .32 + j * .08, 3), i % 2 ? '#768c4a' : '#899951', [x + j * .10, .18, z], [1, 1, 1], [0, i, j * .1])
   }
-  for (const [x, z] of [[-5.8, 2.8], [4.8, 4.5], [-2, 6.4], [6.7, 1.5]]) {
+  for (const [x, z] of [[-7.5, -1.0], [1.8, -7.2], [-2, 6.4], [7.4, -4.2]]) {
     add(new T.CylinderGeometry(.27, .35, .24, 7), '#b69b69', [x, .16, z])
     add(new T.CylinderGeometry(.23, .23, .035, 7), '#d4b984', [x, .30, z])
   }

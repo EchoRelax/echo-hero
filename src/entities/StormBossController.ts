@@ -37,7 +37,13 @@ export class StormBossController {
   }
   private get tempo(){return this.enraged?this.config.enrageTempo:1}
 
-  damage(amount:number){if(!this.targetable)return 0;this.flash=.17;return this.health.damage(amount)}
+  damage(amount:number){
+    if(!this.targetable)return 0
+    this.flash=.17
+    const dealt=this.health.damage(amount)
+    if(dealt>0&&this.health.alive)this.active=true
+    return dealt
+  }
   reset(){
     this.model.root.visible=true;this.model.root.rotation.y=0;this.position.copy(this.anchor);this.health.restore();this.active=false
     this.state='idle';this.elapsed=this.basicCooldown=this.vortexCooldown=this.flash=this.batches=this.scheduled=this.strikes=0

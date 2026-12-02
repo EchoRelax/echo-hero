@@ -112,6 +112,29 @@ export class GroundWarning {
     if (this.crystals) this.crystals.visible = false
   }
 
+  dispose() {
+    this.clearEffects()
+    this.root.removeFromParent()
+    this.rootEffects.removeFromParent()
+    this.fill.dispose()
+    this.outline.dispose()
+    this.root.traverse(obj => {
+      if (obj instanceof T.Mesh) obj.geometry.dispose()
+    })
+    if (this.crystals) {
+      const disposedGeos = new Set<T.BufferGeometry>()
+      const disposedMats = new Set<T.Material>()
+      this.crystals.traverse(obj => {
+        if (!(obj instanceof T.Mesh)) return
+        if (!disposedGeos.has(obj.geometry)) { disposedGeos.add(obj.geometry); obj.geometry.dispose() }
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
+        for (const mat of mats) {
+          if (!disposedMats.has(mat)) { disposedMats.add(mat); mat.dispose() }
+        }
+      })
+    }
+  }
+
   contains(point: T.Vector3) {
     const { attack } = this
     const x = point.x - this.root.position.x

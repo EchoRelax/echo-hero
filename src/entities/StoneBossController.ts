@@ -41,7 +41,13 @@ export class StoneBossController {
   }
   private get tempo() { return this.enraged ? this.config.enrageTempo : 1 }
 
-  damage(amount: number) { this.flash = .17;return this.health.damage(this.targetable ? amount : 0) }
+  damage(amount: number) {
+    if (!this.targetable) return 0
+    this.flash = .17
+    const dealt = this.health.damage(amount)
+    if (dealt > 0 && this.health.alive) this.active = true
+    return dealt
+  }
 
   reset() {
     this.model.root.visible = true

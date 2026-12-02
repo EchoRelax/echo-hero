@@ -36,7 +36,9 @@ export class BossController {
   damage(amount: number) {
     if (!this.targetable) return 0
     this.flash = 0.17
-    return this.health.damage(amount)
+    const dealt = this.health.damage(amount)
+    if (dealt > 0 && this.health.alive) this.active = true
+    return dealt
   }
 
   reset() {
@@ -57,6 +59,13 @@ export class BossController {
     this.model.root.visible = false
     this.active = false
     this.clearWarning()
+  }
+
+  dispose() {
+    this.remove()
+    this.model.root.removeFromParent()
+    if ('dispose' in this.model && typeof this.model.dispose === 'function') this.model.dispose()
+    for (const warning of this.warnings.flat()) warning.dispose()
   }
 
   update(player: Vector3, dt: number, time: number) {
@@ -80,7 +89,7 @@ export class BossController {
         this.basicWindup = Math.max(0, this.basicWindup - dt)
         charge = 1 - this.basicWindup / basic.windup
         if (this.basicWindup === 0) {
-          damage = this.id !== 'frostYeti' || inMelee ? basic.damage : 0
+          damage = distance <= basic.range + 0.35 ? basic.damage : 0
           this.basicCooldown = basic.cooldown * (this.enraged ? this.config.enrageTempo : 1)
           this.basicImpact = 1
           charge = 0

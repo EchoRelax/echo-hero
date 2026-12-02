@@ -24,5 +24,5 @@ export interface GamePlatform {
   setGameplay(playing: boolean): void
   bossDefeated(): void
   reportProgress(percentage: number): void
-  flush?(): void
+  flush?(): Promise<void> | void
 }

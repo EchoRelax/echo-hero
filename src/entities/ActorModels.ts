@@ -9,6 +9,23 @@ const gem = new T.IcosahedronGeometry(1, 0)
 const orb = new T.SphereGeometry(1, 12, 6)
 const eliteRingGeo = new T.RingGeometry(0.68, 0.88, 28).rotateX(-Math.PI / 2)
 const eliteSparkGeo = new T.OctahedronGeometry(0.11, 0)
+const eliteRingMat = new T.MeshBasicMaterial({
+  color: new T.Color('#ffd95a').multiplyScalar(1.45),
+  transparent: true,
+  opacity: 0.78,
+  depthWrite: false,
+  side: T.DoubleSide,
+  blending: T.AdditiveBlending,
+  toneMapped: false,
+})
+const eliteSparkMat = new T.MeshBasicMaterial({
+  color: new T.Color('#fff1a6').multiplyScalar(1.55),
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+  toneMapped: false,
+})
 
 function material(color: string) {
   return new T.MeshStandardMaterial({ color, flatShading: true })
@@ -43,6 +60,7 @@ export class EnemyModel {
   readonly root = new T.Group()
   private body = new T.Group()
   private skin: T.MeshStandardMaterial
+  private ownedMaterials: T.Material[] = []
   private importedSkins: T.MeshStandardMaterial[] = []
   private golem?: GolemModel
   private eliteAura?: T.Group
@@ -50,6 +68,7 @@ export class EnemyModel {
 
   constructor(private config: EnemyDefinition) {
     this.skin = material(config.color)
+    this.ownedMaterials.push(this.skin)
     this.root.add(contactShadow(0.52), this.body)
     if (config.model === 'snowHare' || config.model === 'iceScarab' || config.model === 'snowSpirit') {
       this.snowCreature(config.model)
@@ -105,6 +124,7 @@ export class EnemyModel {
   private snowCreature(kind: 'snowHare' | 'iceScarab' | 'snowSpirit') {
     this.root.name = kind
     const dark = material('#334965'), ice = material('#6ac8e5'), light = new T.MeshBasicMaterial({ color: '#adf6ff' })
+    this.ownedMaterials.push(dark, ice, light)
     if (kind === 'snowHare') {
       part(this.body, orb, this.skin, [0, .48, -.22], [.57, .49, .79])
       part(this.body, orb, this.skin, [0, .77, .49], [.38, .38, .36])
@@ -156,30 +176,11 @@ export class EnemyModel {
     this.isElite = active
     if (active && !this.eliteAura) {
       const aura = new T.Group()
-      const ring = new T.Mesh(
-        eliteRingGeo,
-        new T.MeshBasicMaterial({
-          color: new T.Color('#ffd95a').multiplyScalar(1.45),
-          transparent: true,
-          opacity: 0.78,
-          depthWrite: false,
-          side: T.DoubleSide,
-          blending: T.AdditiveBlending,
-          toneMapped: false,
-        }),
-      )
+      const ring = new T.Mesh(eliteRingGeo, eliteRingMat)
       ring.position.y = 0.055
       aura.add(ring)
-      const sparkMat = new T.MeshBasicMaterial({
-        color: new T.Color('#fff1a6').multiplyScalar(1.55),
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-        toneMapped: false,
-      })
       for (let i = 0; i < 3; i++) {
-        const spark = new T.Mesh(eliteSparkGeo, sparkMat)
+        const spark = new T.Mesh(eliteSparkGeo, eliteSparkMat)
         const angle = (i / 3) * Math.PI * 2
         spark.position.set(Math.cos(angle) * 0.78, 0.85 + i * 0.16, Math.sin(angle) * 0.78)
         aura.add(spark)
@@ -188,6 +189,13 @@ export class EnemyModel {
       this.root.add(aura)
     }
     if (this.eliteAura) this.eliteAura.visible = active
+  }
+
+  dispose() {
+    for (const mat of this.ownedMaterials) mat.dispose()
+    for (const mat of this.importedSkins) mat.dispose()
+    this.ownedMaterials.length = 0
+    this.importedSkins.length = 0
   }
 
   animate(time: number, moving: boolean, charge: number, hit: number, defeat: number, impact = 0, dt = 0) {

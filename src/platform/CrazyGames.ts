@@ -137,9 +137,14 @@ export class CrazyGamesPlatform implements GamePlatform {
     this.setGameplay(false)
     return new Promise<AdResult>(resolve => {
       let settled = false
+      let timer = setTimeout(() => {
+        console.warn(`CrazyGames ${type} ad timed out before starting`)
+        finish('error')
+      }, 12_000)
       const finish = (result: AdResult) => {
         if (settled) return
         settled = true
+        clearTimeout(timer)
         this.adInProgress = false
         this.adMuted = false
         this.notifyAudio()
@@ -148,6 +153,11 @@ export class CrazyGamesPlatform implements GamePlatform {
       try {
         ad.requestAd(type, {
           adStarted: () => {
+            clearTimeout(timer)
+            timer = setTimeout(() => {
+              console.warn(`CrazyGames ${type} ad timed out while playing`)
+              finish('error')
+            }, 90_000)
             this.adMuted = true
             this.notifyAudio()
             this.setGameplay(false)

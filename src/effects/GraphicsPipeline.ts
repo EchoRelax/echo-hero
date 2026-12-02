@@ -194,6 +194,9 @@ export class GraphicsPipeline {
   private resolved: ResolvedQuality
   private width = 1
   private height = 1
+  private lastPixelRatio = 0
+  private lastQuality?: Quality
+  private readonly postSupported: boolean
 
   constructor(
     private readonly renderer: T.WebGLRenderer,
@@ -202,6 +205,7 @@ export class GraphicsPipeline {
     quality: Quality,
   ) {
     this.resolved = resolveQuality(quality)
+    this.lastQuality = quality
     this.renderer.toneMapping = T.NeutralToneMapping
     this.renderer.toneMappingExposure = 1.00
     this.renderer.shadowMap.enabled = this.resolved.shadows
@@ -214,10 +218,16 @@ export class GraphicsPipeline {
     room.dispose()
     pmrem.dispose()
 
+    // Check half-float color renderability before enabling HDR bloom composer
+    this.postSupported = Boolean(
+      this.renderer.extensions.has('EXT_color_buffer_float') ||
+      this.renderer.extensions.has('EXT_color_buffer_half_float'),
+    )
+
     // WebGL2 MSAA HalfFloat render target for sharp edges + HDR bloom
     const samples = this.renderer.capabilities.isWebGL2 ? 4 : 0
     const target = new T.WebGLRenderTarget(1, 1, {
-      type: T.HalfFloatType,
+      type: this.postSupported ? T.HalfFloatType : T.UnsignedByteType,
       samples,
     })
 
@@ -247,6 +257,8 @@ export class GraphicsPipeline {
   }
 
   applyQuality(quality: Quality) {
+    if (this.lastQuality === quality) return
+    this.lastQuality = quality
     this.resolved = resolveQuality(quality)
     this.renderer.shadowMap.enabled = this.resolved.shadows
     this.bloomPass.strength = this.resolved.bloomStrength
@@ -255,24 +267,33 @@ export class GraphicsPipeline {
   }
 
   resize(width: number, height: number) {
-    this.width = Math.max(1, width)
-    this.height = Math.max(1, height)
-    this.renderer.setPixelRatio(this.resolved.pixelRatio)
+    const nextW = Math.max(1, width)
+    const nextH = Math.max(1, height)
+    const nextPr = this.resolved.pixelRatio
+    if (nextW === this.width && nextH === this.height && nextPr === this.lastPixelRatio) return
+    const sizeChanged = nextW !== this.width || nextH !== this.height
+    const prChanged = nextPr !== this.lastPixelRatio
+    this.width = nextW
+    this.height = nextH
+    this.lastPixelRatio = nextPr
+    this.renderer.setPixelRatio(nextPr)
     this.renderer.setSize(this.width, this.height, false)
-    this.composer.setPixelRatio(this.resolved.pixelRatio)
-    this.composer.setSize(this.width, this.height)
-    this.bloomPass.resolution.set(
-      Math.max(1, Math.floor(this.width * this.resolved.pixelRatio)),
-      Math.max(1, Math.floor(this.height * this.resolved.pixelRatio)),
-    )
-    this.gradePass.uniforms.uResolution.value.set(
-      this.width * this.resolved.pixelRatio,
-      this.height * this.resolved.pixelRatio,
-    )
+    if (this.postSupported) {
+      if (prChanged) this.composer.setPixelRatio(nextPr)
+      if (sizeChanged || !prChanged) this.composer.setSize(this.width, this.height)
+      this.bloomPass.resolution.set(
+        Math.max(1, Math.floor(this.width * nextPr)),
+        Math.max(1, Math.floor(this.height * nextPr)),
+      )
+      this.gradePass.uniforms.uResolution.value.set(
+        this.width * nextPr,
+        this.height * nextPr,
+      )
+    }
   }
 
   render(scene: T.Scene, camera: T.Camera) {
-    if (!this.resolved.postProcess) {
+    if (!this.resolved.postProcess || !this.postSupported) {
       this.renderer.render(scene, camera)
       return
     }

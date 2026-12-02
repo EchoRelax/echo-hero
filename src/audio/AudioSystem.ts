@@ -32,9 +32,16 @@ export class AudioSystem {
     for (const cue of Object.values(soundCues)) {
       for (const file of cue.files) this.download(file)
     }
-    const unlock = () => { void this.unlock() }
-    window.addEventListener('pointerdown', unlock, { capture: true })
-    window.addEventListener('keydown', unlock, { capture: true })
+    const onGesture = () => {
+      void this.unlock().then(() => {
+        if (this.unlocked) {
+          window.removeEventListener('pointerdown', onGesture, { capture: true })
+          window.removeEventListener('keydown', onGesture, { capture: true })
+        }
+      })
+    }
+    window.addEventListener('pointerdown', onGesture, { capture: true })
+    window.addEventListener('keydown', onGesture, { capture: true })
     document.addEventListener('visibilitychange', () => {
       this.hidden = document.hidden
       if (this.hidden) this.stop()
@@ -44,8 +51,8 @@ export class AudioSystem {
 
   private async unlock() {
     if (!this.available) return
-    try {
-      if (!this.context) {
+    if (!this.context) {
+      try {
         this.context = new AudioContext()
         this.master = this.context.createGain()
         const limiter = this.context.createDynamicsCompressor()
@@ -56,11 +63,21 @@ export class AudioSystem {
         this.initMusic(this.context)
         this.apply(this.settings)
         for (const file of this.downloads.keys()) void this.decode(file)
+      } catch (error) {
+        console.warn('Audio unavailable', error)
+        this.available = false
+        return
       }
+    }
+    try {
       if (this.context.state === 'suspended') await this.context.resume()
-      this.unlocked = true
-      this.syncMusic()
-    } catch (error) { console.warn('Audio unavailable', error); this.available = false }
+      if (this.context.state === 'running') {
+        this.unlocked = true
+        this.syncMusic()
+      }
+    } catch {
+      // Autoplay rejected on this gesture; keep available so the next user gesture retries.
+    }
   }
 
   private initMusic(context: AudioContext) {

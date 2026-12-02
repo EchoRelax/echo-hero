@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { radialPoint, zones } from '../config/zones'
-import { t } from '../i18n'
+import { getLanguage, t } from '../i18n'
 import { adIcon } from '../ui/CartoonIcons'
 
 export type ShrineKind = 'fury' | 'fortune' | 'vitality'
@@ -35,16 +35,20 @@ const placements: readonly ShrinePlacement[] = [
   // Green Valley
   { id: 'v-vitality', zoneIndex: 0, kind: 'vitality', side: 13.5, depth: 32 },
   { id: 'v-fury', zoneIndex: 0, kind: 'fury', side: -16.5, depth: 47 },
-  { id: 'v-fortune', zoneIndex: 0, kind: 'fortune', side: 20.5, depth: 34 },
+  { id: 'v-fortune', zoneIndex: 0, kind: 'fortune', side: 23.0, depth: 30 },
   // Ash Canyon
   { id: 'c-fury', zoneIndex: 1, kind: 'fury', side: 14.0, depth: 34 },
   { id: 'c-vitality', zoneIndex: 1, kind: 'vitality', side: -16.5, depth: 48 },
-  { id: 'c-fortune', zoneIndex: 1, kind: 'fortune', side: 21.0, depth: 35 },
+  { id: 'c-fortune', zoneIndex: 1, kind: 'fortune', side: 23.0, depth: 30 },
   // Storm Ruins
   { id: 'r-fortune', zoneIndex: 2, kind: 'fortune', side: 14.0, depth: 34 },
   { id: 'r-fury', zoneIndex: 2, kind: 'fury', side: -16.5, depth: 48 },
-  { id: 'r-vitality', zoneIndex: 2, kind: 'vitality', side: 21.0, depth: 35 },
+  { id: 'r-vitality', zoneIndex: 2, kind: 'vitality', side: 23.0, depth: 30 },
 ]
+
+export function shrineWorldPoints() {
+  return placements.map(item => radialPoint(zones[item.zoneIndex], item.side, item.depth))
+}
 
 const padGeo = new T.PlaneGeometry(activationRadius * 2, activationRadius * 2).rotateX(-Math.PI / 2)
 
@@ -247,6 +251,24 @@ export class WorldShrines {
     if (!visible) this.adButton.hidden = true
   }
 
+  getCooldowns(): Record<string, number> {
+    const out: Record<string, number> = {}
+    for (const node of this.shrines) {
+      if (node.cooldown > 0.5) out[node.id] = Math.ceil(node.cooldown)
+    }
+    return out
+  }
+
+  restoreCooldowns(saved?: Record<string, number>) {
+    if (!saved) return
+    for (const node of this.shrines) {
+      const value = saved[node.id]
+      if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+        node.cooldown = Math.min(shrineCooldownSeconds, value)
+      }
+    }
+  }
+
   /** Instantly resets a shrine's cooldown (called after rewarded ad completes) and returns its buff info. */
   instantActivate(shrineId: string): { buff: ShrineBuff; position: T.Vector3 } | undefined {
     const node = this.shrines.find(s => s.id === shrineId)
@@ -343,7 +365,7 @@ export class WorldShrines {
     const ready = node.cooldown <= 0
     const meta = shrineMeta[node.kind]
     const cdText = ready ? '' : formatCooldown(node.cooldown)
-    const key = `${ready}:${cdText}`
+    const key = `${ready}:${cdText}:${getLanguage()}`
     if (node.lastKey !== key) {
       node.lastKey = key
       node.label.classList.toggle('cooling', !ready)

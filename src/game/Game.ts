@@ -37,7 +37,7 @@ import { SpawnSystem } from '../systems/SpawnSystem'
 import { HUD, type OverlayMode } from '../ui/HUD'
 import { World } from '../world/World'
 import { CampBuildings } from '../world/CampBuildings'
-import { WorldShrines, type ShrineBuff } from '../world/WorldShrines'
+import { WorldShrines, shrineMeta, type ShrineBuff } from '../world/WorldShrines'
 import { activeWeaponTier, campWeapon, totemEliteChanceBonus } from '../config/camp'
 import { GuideArrow } from '../effects/GuideArrow'
 import { runes, runeIds } from '../config/runes'
@@ -113,6 +113,9 @@ export class Game {
   private vitals: WorldVitals
   private effects = new CombatEffects({
     hit: (target, damage, element) => this.hit(target, damage, element),
+    pull: (target, dx, dz) => {
+      if (target instanceof Enemy) this.world.move(target.position, dx, dz, 0.43, target.zone)
+    },
     burst: (point, element, radius) => this.spells.burst(point, element, radius),
     arc: (from, to) => this.spells.arc(from, to),
     icefall: point => this.spells.icefall(point),
@@ -159,6 +162,11 @@ export class Game {
       (x, z, r) => this.campaign.addObstacle(x, z, r),
       id => void this.refreshShrineWithAd(id),
     )
+    this.shrines.restoreCooldowns(this.saved.shrineCooldowns)
+    if (this.saved.activeShrine) {
+      this.activeShrine = shrineMeta[this.saved.activeShrine.kind]
+      this.shrineTimer = this.saved.activeShrine.remaining
+    }
     this.campaign.scene.add(this.sceneEffects)
     this.renderer.domElement.setAttribute('aria-label', 'Echo Hunt 3D game view')
     localize(this.renderer.domElement)
@@ -250,17 +258,22 @@ export class Game {
     })
     window.addEventListener('blur', () => {
       if (platform.enabled) {
-        this.docSuspended = true
-        this.syncSuspension(false)
+        if (!this.adBusy) {
+          this.docSuspended = true
+          this.syncSuspension(false)
+        }
       } else if (this.mode === 'active') this.setMode('paused')
       this.save()
     })
-    window.addEventListener('focus', () => {
-      if (platform.enabled && !document.hidden) {
+    const resumeFromFocus = () => {
+      if (platform.enabled && !document.hidden && this.docSuspended) {
         this.docSuspended = false
         this.syncSuspension(false)
       }
-    })
+    }
+    window.addEventListener('focus', resumeFromFocus)
+    root.addEventListener('pointerdown', resumeFromFocus, { capture: true })
+    window.addEventListener('keydown', resumeFromFocus, { capture: true })
     window.addEventListener('pagehide', () => { this.save(); platform.flush?.() })
     this.renderer.setAnimationLoop(now => this.frame(now))
     if (import.meta.env.DEV) {
@@ -285,7 +298,7 @@ export class Game {
     const position = new Vector3(zonePoint(zone, 0, zone.arena).x, 0, zonePoint(zone, 0, zone.arena).z)
     const boss = this.createBoss(zone.boss, position)
     targets.push(boss)
-    return { zone, camps: localCamps, enemies, targets, boss, removeObstacle: this.world.addObstacle(zonePoint(zone, 0, zone.arena).x, zonePoint(zone, 0, zone.arena).z, 1.05) }
+    return { zone, camps: localCamps, enemies, targets, boss, removeObstacle: this.world.addTrackedObstacle(boss.position, 1.05) }
   }
 
   private createBoss(id: keyof typeof bosses, position: Vector3) {
@@ -352,6 +365,10 @@ export class Game {
     return this.inGlacier && this.glacier ? this.glacier.modifiers : undefined
   }
 
+  private effectiveMaxHealth() {
+    return Math.round(this.progress.stat('health') * (this.arenaMods?.healthMult ?? 1))
+  }
+
   private awardShards(amount: number, point: Vector3) {
     this.glacierData.shards += amount
     this.camera.updateMatrixWorld()
@@ -396,7 +413,7 @@ export class Game {
     if (this.inGlacier) return
     const zone = zoneAt(this.player.position.x, this.player.position.z)
     if (zone === this.encounter.zone) return
-    if (this.encounter.boss?.active) {
+    if (this.encounter.boss && this.encounter.boss.health.alive) {
       this.effects.clear(this.encounter.boss)
       this.encounter.boss.reset()
     }
@@ -520,6 +537,12 @@ export class Game {
     this.updateZone()
     if (player.position.x !== x || player.position.z !== z) this.audio.play('step')
 
+    // Handle boss defeat before advancing Glacier wave transitions
+    if (this.encounter.boss && !this.encounter.boss.health.alive) {
+      this.winBoss(this.encounter.boss)
+      return
+    }
+
     // Advance Endless Glacier Wave Arena loop
     if (this.inGlacier && this.glacier) {
       const event = this.glacier.update(dt, totemEliteChanceBonus(this.campData.levels.totem))
@@ -556,7 +579,7 @@ export class Game {
     const shrineAttackMult = this.activeShrine?.kind === 'fury' ? 1.40 : 1
     const attackInterval = this.progress.stat('speed') / ((mods?.attackSpeedMult ?? 1) * shrineAttackMult)
     const effectiveRange = hero.range * (mods?.reachMult ?? 1)
-    this.effects.update(dt)
+    this.effects.update(dt, targets)
     this.home.update(dt, this.inGlacier || this.progress.baseUnlocked)
 
     if (this.progress.cargo > 0 && this.home.contains(player.position)) {
@@ -566,11 +589,12 @@ export class Game {
       this.hud.updateProgress(this.progress)
       this.save()
     }
+    const bonusDelay = Math.min(0.085, attackInterval * 0.3)
     if (this.extraAttacks > 0) {
       this.extraDelay -= dt
       if (this.extraDelay <= 0) {
         this.extraAttacks--
-        this.extraDelay = 0.085
+        this.extraDelay = bonusDelay
         this.strike(targets, false, this.comboYaw)
       }
     }
@@ -579,9 +603,12 @@ export class Game {
       this.comboYaw = player.model.root.rotation.y
       this.strike(targets)
       const roll = Math.random()
-      this.extraAttacks = roll < this.progress.stat('tripleAttack') ? 2
+      const bonus = roll < this.progress.stat('tripleAttack') ? 2
         : Math.random() < this.progress.stat('doubleAttack') ? 1 : 0
-      this.extraDelay = 0.085
+      if (bonus > 0) {
+        this.extraAttacks = Math.min(4, this.extraAttacks + bonus)
+        this.extraDelay = Math.min(this.extraDelay > 0 ? this.extraDelay : bonusDelay, bonusDelay)
+      }
     }
     if (boss && !boss.health.alive) {
       this.winBoss(boss)
@@ -717,6 +744,7 @@ export class Game {
     this.audio.play('swing')
     this.addShake(0.18)
     this.hud.updateDash(this.player.dashCooldownRatio)
+    if (this.encounter.boss && !this.encounter.boss.health.alive) this.winBoss(this.encounter.boss)
   }
 
   private syncWeapon() {
@@ -802,19 +830,21 @@ export class Game {
   private winBoss(boss: BossController | StoneBossController | StormBossController) {
     this.addShake(0.68)
     this.extraAttacks = 0
-    boss.remove()
+    const bossPos = boss.position.clone()
+    const firstTimeYeti = boss.id === 'frostYeti' && !this.defeated.has('frostYeti')
+    if (boss instanceof BossController && boss.id === 'frostYeti') boss.dispose()
+    else boss.remove()
     this.encounter.boss = undefined
     this.encounter.removeObstacle?.()
     this.encounter.removeObstacle = undefined
-    const firstTimeYeti = boss.id === 'frostYeti' && !this.defeated.has('frostYeti')
     this.defeated.add(boss.id)
     if (boss.id === 'frostYeti') {
       this.glacier!.boss = undefined
       this.syncWeapon()
-      this.awardShards(firstTimeYeti ? 40 : 25, boss.position)
+      this.awardShards(firstTimeYeti ? 40 : 25, bossPos)
     }
     this.world.setDefeated(this.defeated)
-    this.loot.spawn(boss.position, 0, boss.config.gold)
+    this.loot.spawn(bossPos, 0, boss.config.gold)
     this.grantXp(boss.config.xp * this.boostMultiplier)
     this.hud.updateProgress(this.progress, platform.adsEnabled)
     this.hud.updateRunes(this.runeAccess, this.runes.active)
@@ -853,7 +883,7 @@ export class Game {
       const bonus = this.progress.claimMilestones()
       if (bonus > 0) this.hud.reward(this.player.position, bonus, 'gold')
       this.audio.play('level')
-      this.player.health.grow(this.progress.stat('health'))
+      this.player.health.grow(this.effectiveMaxHealth())
       this.player.health.restore()
       this.hud.levelUp(this.progress, previous)
     }
@@ -880,7 +910,7 @@ export class Game {
   private buyUpgrade(key: Upgrade) {
     if (this.mode !== 'upgrades' || !this.progress.buy(key)) return
     this.audio.play('buy')
-    if (key === 'health') this.player.health.grow(this.progress.stat('health'))
+    if (key === 'health') this.player.health.grow(this.effectiveMaxHealth())
     this.hud.updateProgress(this.progress, platform.adsEnabled)
     this.updateHUD()
     this.save()
@@ -892,6 +922,11 @@ export class Game {
     this.setMode('ad')
     try {
       const result = await platform.requestAd(type)
+      if (platform.enabled && !document.hidden) {
+        this.docSuspended = false
+        this.syncSuspension(false)
+        try { window.focus() } catch { /* ignore cross-origin focus error */ }
+      }
       if (result === 'completed') onComplete()
       else onUnavailable()
     } finally {
@@ -941,7 +976,7 @@ export class Game {
     await this.runAd('rewarded', () => {
       if (this.progress.grantUpgrade(key)) {
         this.audio.play('buy')
-        if (key === 'health') this.player.health.grow(this.progress.stat('health'))
+        if (key === 'health') this.player.health.grow(this.effectiveMaxHealth())
         this.hud.updateProgress(this.progress, platform.adsEnabled)
         this.updateHUD()
         this.save()
@@ -961,6 +996,7 @@ export class Game {
     this.impacts.trigger(position, this.player.position, true)
     this.addShake(0.32)
     this.hud.updateShrineBuff(this.activeShrine, this.shrineTimer)
+    this.save()
   }
 
   private async refreshShrineWithAd(shrineId: string) {
@@ -991,7 +1027,7 @@ export class Game {
 
   private chooseTalent(key: Talent) {
     if (this.mode !== 'talent' || !this.progress.chooseTalent(key)) return
-    this.player.health.grow(this.progress.stat('health'))
+    this.player.health.grow(this.effectiveMaxHealth())
     this.audio.play('buy')
     this.hud.updateProgress(this.progress)
     this.updateHUD()
@@ -1024,7 +1060,7 @@ export class Game {
     if (rank >= masteryLimit || this.glacierData.shards < price || (previous && !this.glacierData.mastery[previous.stat])) return
     this.glacierData.shards -= price
     this.glacierData.mastery[key] = rank + 1
-    this.player.health.grow(this.progress.stat('health'))
+    this.player.health.grow(this.effectiveMaxHealth())
     this.hud.updateGlacier(this.glacierData, this.glacierUnlocked)
     this.hud.updateProgress(this.progress)
     this.audio.play('buy')
@@ -1039,6 +1075,10 @@ export class Game {
       hunt: this.hunt.record,
       glacier: this.glacierData, camp: this.campData, grantedRunes: [...this.grantedRunes],
       boostSeconds: Math.ceil(this.boostSeconds),
+      shrineCooldowns: this.shrines.getCooldowns(),
+      activeShrine: this.activeShrine && this.shrineTimer > 0.5
+        ? { kind: this.activeShrine.kind, remaining: Math.ceil(this.shrineTimer) }
+        : undefined,
     }))
     this.nextSave = this.time + autosaveInterval
   }
@@ -1145,7 +1185,13 @@ export class Game {
     if (this.mode !== 'settings' || !this.saves.reset()) return false
     this.restarting = true
     this.audio.stop()
-    window.location.reload()
+    const pending = platform.flush?.()
+    if (pending && typeof (pending as Promise<void>).then === 'function') {
+      void Promise.race([pending, new Promise<void>(resolve => setTimeout(resolve, 2000))])
+        .finally(() => window.location.reload())
+    } else {
+      window.location.reload()
+    }
     return true
   }
 
@@ -1161,7 +1207,7 @@ export class Game {
     if (mode === 'dead') this.audio.play('death')
     this.input.setActive(mode === 'active' && !this.focusSuspended)
     this.hud.showOverlay(mode, victory, mode === 'dead' ? this.droppedCargo : 0)
-    platform.setGameplay(mode === 'active' && !this.platformPaused)
+    platform.setGameplay(mode === 'active' && !this.focusSuspended)
   }
 
   private syncSuspension(fromPlatform: boolean) {

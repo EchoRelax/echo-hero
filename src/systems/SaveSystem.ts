@@ -9,9 +9,15 @@ import type { HuntRecord } from './HuntReadiness'
 import { gameStorage } from '../platform'
 import { readGlacier, type GlacierProgress } from './GlacierProgress'
 import { newCampState, readCampState, type CampState } from '../config/camp'
+import { shrineCooldownSeconds, shrineMeta, type ShrineKind } from '../world/WorldShrines'
 
 const key = 'echo-hunt-progress'
 const version = 10
+
+export interface SavedShrineBuff {
+  kind: ShrineKind
+  remaining: number
+}
 
 export interface HuntSave {
   progress: ProgressData
@@ -23,6 +29,8 @@ export interface HuntSave {
   camp: CampState
   grantedRunes?: RuneId[]
   boostSeconds?: number
+  shrineCooldowns?: Record<string, number>
+  activeShrine?: SavedShrineBuff
 }
 
 function isCount(value: unknown): value is number {
@@ -121,7 +129,23 @@ export class SaveSystem {
           }
           const boostSeconds = typeof save.boostSeconds === 'number' && Number.isFinite(save.boostSeconds) && save.boostSeconds > 0
             ? Math.min(3600, save.boostSeconds) : 0
-          return { progress, defeatedBosses, slots, quests: questProgress, hunt, glacier: readGlacier(save.glacier, save.echo, glacierUnlocked), camp, grantedRunes, boostSeconds }
+          const shrineCooldowns: Record<string, number> = {}
+          if (save.shrineCooldowns && typeof save.shrineCooldowns === 'object') {
+            for (const [id, secs] of Object.entries(save.shrineCooldowns as Record<string, unknown>)) {
+              if (typeof secs === 'number' && Number.isFinite(secs) && secs > 0) {
+                shrineCooldowns[id] = Math.min(shrineCooldownSeconds, Math.ceil(secs))
+              }
+            }
+          }
+          let activeShrine: SavedShrineBuff | undefined
+          if (save.activeShrine && typeof save.activeShrine === 'object') {
+            const rawKind = (save.activeShrine as Record<string, unknown>).kind
+            const rawRem = (save.activeShrine as Record<string, unknown>).remaining
+            if (typeof rawKind === 'string' && rawKind in shrineMeta && typeof rawRem === 'number' && Number.isFinite(rawRem) && rawRem > 0) {
+              activeShrine = { kind: rawKind as ShrineKind, remaining: Math.min(shrineMeta[rawKind as ShrineKind].duration, rawRem) }
+            }
+          }
+          return { progress, defeatedBosses, slots, quests: questProgress, hunt, glacier: readGlacier(save.glacier, save.echo, glacierUnlocked), camp, grantedRunes, boostSeconds, shrineCooldowns, activeShrine }
         }
       }
     } catch {

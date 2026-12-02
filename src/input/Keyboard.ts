@@ -9,6 +9,7 @@ export class Keyboard {
 
   constructor(togglePause: () => void, onDash?: () => void) {
     window.addEventListener('keydown', event => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.code === 'Escape' && !event.repeat) togglePause()
       if (!this.enabled) return
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]')) return

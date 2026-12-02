@@ -12,6 +12,7 @@ import { boundaryRocks, type RockBoundary } from './BoundaryRocks'
 import { buildCampArt } from './CampArt'
 import { biomeDressing } from './BiomeDressing'
 import { buildWorldFeatures, type AnimatedFeature } from './WorldFeatures'
+import { shrineWorldPoints } from './WorldShrines'
 
 export const heroStart = new T.Vector3(0, 0, 8)
 const palettes = [
@@ -24,7 +25,7 @@ const atmospheres = [
   ['#b78e82', '#e3bf9c', '#ffdda1', '#8b6584'],
   ['#716baa', '#aaa0ce', '#e0e5ff', '#69578c'],
 ].map(row => row.map(color => new T.Color(color)))
-interface Obstacle { x: number; z: number; radius: number }
+interface Obstacle { x: number; z: number; radius: number; track?: T.Vector3 }
 
 export class World {
   readonly scene = new T.Scene()
@@ -66,14 +67,15 @@ export class World {
     water.position.y = -.45
     this.scene.add(water)
     this.boundaries = boundaryRocks(this.scene)
-    for (const zone of zones) this.biome(zone)
+    this.animatedFeatures = buildWorldFeatures(this.scene, (x, z, radius) => this.addObstacle(x, z, radius))
+    const shrinePts = shrineWorldPoints()
+    for (const zone of zones) this.biome(zone, shrinePts)
     const hub = new T.Mesh(new T.CylinderGeometry(10.5, 10.8, .3, 48), new T.MeshStandardMaterial({ color: '#b5bc75', roughness: 0.94, flatShading: true }))
     hub.position.y = -.13
     hub.userData.noCastShadow = true
     hub.receiveShadow = true
     this.scene.add(hub)
     buildCampArt(this.scene, this.shadows, (x, z, radius) => this.addObstacle(x, z, radius))
-    this.animatedFeatures = buildWorldFeatures(this.scene, (x, z, radius) => this.addObstacle(x, z, radius))
     configureShadows(this.scene, true, true)
     water.castShadow = false
     water.receiveShadow = false
@@ -132,7 +134,13 @@ export class World {
   }
 
   addObstacle(x: number, z: number, radius: number) {
-    const obstacle = { x, z, radius }
+    const obstacle: Obstacle = { x, z, radius }
+    this.obstacles.push(obstacle)
+    return () => { this.obstacles = this.obstacles.filter(item => item !== obstacle) }
+  }
+
+  addTrackedObstacle(track: T.Vector3, radius: number) {
+    const obstacle: Obstacle = { x: track.x, z: track.z, radius, track }
     this.obstacles.push(obstacle)
     return () => { this.obstacles = this.obstacles.filter(item => item !== obstacle) }
   }
@@ -145,7 +153,11 @@ export class World {
   }
 
   private blocked(x: number, z: number, radius: number) {
-    return this.obstacles.some(o => (x - o.x) ** 2 + (z - o.z) ** 2 < (radius + o.radius) ** 2) || this.boundaries.some(edge => {
+    return this.obstacles.some(o => {
+      const ox = o.track ? o.track.x : o.x
+      const oz = o.track ? o.track.z : o.z
+      return (x - ox) ** 2 + (z - oz) ** 2 < (radius + o.radius) ** 2
+    }) || this.boundaries.some(edge => {
       const dx = edge.b.x - edge.a.x, dz = edge.b.z - edge.a.z
       const t = T.MathUtils.clamp(((x - edge.a.x) * dx + (z - edge.a.z) * dz) / (dx * dx + dz * dz), 0, 1)
       return (x - edge.a.x - dx * t) ** 2 + (z - edge.a.z - dz * t) ** 2 < (radius + edge.radius) ** 2
@@ -162,7 +174,7 @@ export class World {
     }
   }
 
-  private biome(zone: Zone) {
+  private biome(zone: Zone, shrinePts: { x: number; z: number }[]) {
     const index = zones.indexOf(zone), palette = palettes[index]
     const points = zoneOutline(zone)
     const shape = new T.Shape(points.map(p => new T.Vector2(p.x, -p.z)))
@@ -200,12 +212,13 @@ export class World {
     arena.rotation.y = zone.angle
     this.scene.add(arena)
     biomeLandmarks(this.scene, zone, (x, z, radius) => this.addObstacle(x, z, radius))
-    biomeDressing(this.scene, zone, this.shadows, (x, z, radius) => this.blocked(x, z, radius), (x, z, radius) => { this.addObstacle(x, z, radius) })
+    const nearShrine = (x: number, z: number, reach: number) => shrinePts.some(s => Math.hypot(x - s.x, z - s.z) < reach + 3.2)
+    biomeDressing(this.scene, zone, this.shadows, (x, z, radius) => this.blocked(x, z, radius) || nearShrine(x, z, radius), (x, z, radius) => { this.addObstacle(x, z, radius) })
 
     const localCamps = camps.filter(camp => camp.zone === zone.id)
     const boss = zonePoint(zone, 0, zone.arena)
     const decorative = (x: number, z: number, reach: number) => insideZone(x, z, zone, reach + 1.3) && Math.hypot(x, z) > 16 &&
-      Math.hypot(x - boss.x, z - boss.z) > 8 && !localCamps.some(c => Math.hypot(x - c.x, z - c.z) < 6.7) && !this.blocked(x, z, reach)
+      Math.hypot(x - boss.x, z - boss.z) > 8 && !localCamps.some(c => Math.hypot(x - c.x, z - c.z) < 6.7) && !nearShrine(x, z, reach) && !this.blocked(x, z, reach)
     const trees: { x: number; z: number; scale: number; angle: number }[] = []
     const stones: { x: number; z: number; scale: number }[] = []
     for (let i = 0; i < 220; i++) {

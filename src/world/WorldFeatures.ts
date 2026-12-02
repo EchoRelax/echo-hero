@@ -129,8 +129,8 @@ function buildEliteDen(
 
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.35
-    const px = Math.cos(a) * 5.6
-    const pz = Math.sin(a) * 5.6
+    const px = Math.cos(a) * 6.8
+    const pz = Math.sin(a) * 6.8
     const h = 1.65 + (i % 2) * 0.55
     const pillar = new T.Mesh(new T.CylinderGeometry(0.32, 0.54, h, 5), stoneMat)
     pillar.position.set(px, h * 0.5, pz)
@@ -169,7 +169,7 @@ function buildMajorLandmark(
 
   if (zone.id === 'valley') {
     // Iconic Landmark 1: Overgrown Ancient Watchtower Ruin
-    const p = radialPoint(zone, -18, 19.5)
+    const p = radialPoint(zone, -12, 21.5)
     group.position.set(p.x, 0, p.z)
     group.rotation.y = 0.65
 
@@ -224,7 +224,7 @@ function buildMajorLandmark(
     })
   } else if (zone.id === 'canyon') {
     // Iconic Landmark 2: Molten Magma Fissure & Obsidian Crown
-    const p = radialPoint(zone, -18, 22)
+    const p = radialPoint(zone, -14, 33)
     group.position.set(p.x, 0, p.z)
     group.rotation.y = -0.45
 
@@ -274,7 +274,7 @@ function buildMajorLandmark(
     })
   } else {
     // Iconic Landmark 3: Levitating Storm Monolith
-    const p = radialPoint(zone, -18, 22)
+    const p = radialPoint(zone, -14, 33)
     group.position.set(p.x, 0, p.z)
 
     const slate = new T.MeshStandardMaterial({ color: '#584c73', flatShading: true, roughness: 0.85 })

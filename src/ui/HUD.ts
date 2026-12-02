@@ -79,7 +79,7 @@ export class HUD {
   private comboCount: HTMLElement
   private comboBonus: HTMLElement
   private comboBar: HTMLElement
-  private lastComboCount = 0
+  private lastComboKey = ''
   private shrineBuffPill: HTMLElement
   private lastShrineKey = ''
   private shardWallet: HTMLElement
@@ -226,6 +226,7 @@ export class HUD {
     this.upgradesButton.addEventListener('click', actions.toggleUpgrades)
     this.masteryButton.addEventListener('click', actions.toggleMastery)
     this.dashButton.addEventListener('pointerdown', event => { event.preventDefault(); actions.dash() })
+    this.dashButton.addEventListener('click', event => { if (event.detail === 0) actions.dash() })
     this.pauseButton.addEventListener('click', actions.pause)
     this.adBoost.addEventListener('click', actions.adBoost)
     this.adRevive.addEventListener('click', actions.revive)
@@ -371,19 +372,23 @@ export class HUD {
     const show = streak >= 2 && ratio > 0
     this.comboBadge.hidden = !show
     if (!show) {
-      this.lastComboCount = 0
+      this.lastComboKey = ''
       return
     }
     this.comboBar.style.transform = `scaleX(${ratio.toFixed(3)})`
-    if (streak !== this.lastComboCount) {
-      this.lastComboCount = streak
+    const key = `${streak}:${getLanguage()}`
+    if (key !== this.lastComboKey) {
+      const prevStreak = this.lastComboKey.split(':')[0]
+      this.lastComboKey = key
       this.comboCount.textContent = `×${streak}`
       const pct = Math.round((multiplier - 1) * 100)
       this.comboBonus.textContent = pct > 0 ? t`+${pct}% gold` : t('Combo')
       this.comboBadge.dataset.tier = multiplier >= 2 ? 'max' : multiplier >= 1.5 ? 'high' : multiplier > 1 ? 'mid' : 'low'
-      this.comboBadge.classList.remove('pop')
-      void this.comboBadge.offsetWidth
-      this.comboBadge.classList.add('pop')
+      if (prevStreak !== String(streak)) {
+        this.comboBadge.classList.remove('pop')
+        void this.comboBadge.offsetWidth
+        this.comboBadge.classList.add('pop')
+      }
     }
   }
 
@@ -399,7 +404,7 @@ export class HUD {
     if (key === this.lastShrineKey) return
     this.lastShrineKey = key
     this.shrineBuffPill.dataset.kind = buff.kind
-    this.shrineBuffPill.innerHTML = `${criticalDamageIcon}<span>${t(buff.name)} · ${secs}s</span>`
+    this.shrineBuffPill.innerHTML = `${criticalDamageIcon}<span>${t(buff.name)} · ${secs}${t('s')}</span>`
   }
 
   updateWeather(chilled: boolean) {
@@ -476,6 +481,9 @@ export class HUD {
       this.goldTransfer.clear()
       this.pendingGold = 0
       this.renderGold()
+      this.shardTransfer.clear()
+      this.pendingShards = 0
+      this.renderShards()
     }
     const previous = this.overlay.dataset.mode
     this.overlay.parentElement!.classList.toggle('showing-rune-reward', mode === 'victory')
