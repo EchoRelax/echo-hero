@@ -155,14 +155,80 @@
   text-shadow: 0 1px 2px #2c1649;
 }
 .hud .panel button.ad-revive svg { width: 18px; height: 18px; flex-shrink: 0; stroke: currentColor; }
-.hud .upgrades-panel .upgrade-buy.ad-upgrade {
-  flex-direction: column; gap: 1px; padding: 4px;
-  background: linear-gradient(#b97df7, #7c42c4);
-  box-shadow: inset 0 2px #eccfff, inset 0 -3px #52258a, 0 3px #302b3f;
-  color: #fff8ee; text-shadow: 0 1px 2px #2c1649;
-  font-size: 11px; line-height: 1.1;
+/* Right-side rewarded-ad mini banner for Free Upgrade + in-popup free claim state */
+.hud .ad-free-upgrade-banner:not([hidden]) {
+  position: absolute; z-index: 6;
+  right: max(20px, env(safe-area-inset-right));
+  top: 162px;
+  display: flex; align-items: center; gap: 10px;
+  max-width: 214px; padding: 9px 13px 10px 10px;
+  border: 3px solid var(--ui-ink); border-radius: 15px;
+  background: linear-gradient(150deg, #b87cf5, #7942bd 68%, #5e2c9e);
+  box-shadow: inset 0 3px #eccfff88, inset 0 -5px #451c78, 0 4px 0 #141b2e, 0 8px 18px #10162455;
+  color: #fff8ee; text-align: left; cursor: pointer;
+  pointer-events: auto;
+  transition: transform .12s ease, filter .12s ease;
 }
-.hud .upgrades-panel .upgrade-buy.ad-upgrade svg { width: 16px; height: 16px; }
+.hud .ad-free-upgrade-banner:hover { filter: brightness(1.09); transform: translateY(-2px); }
+.hud .ad-free-upgrade-banner:active { transform: translateY(2px); }
+.hud .ad-free-upgrade-banner.ready {
+  background: linear-gradient(150deg, #ffe270, #e89b24 68%, #c77614);
+  box-shadow: inset 0 3px #fff8ccaa, inset 0 -5px #96520d, 0 4px 0 #141b2e, 0 0 18px #ffd35c66;
+  color: #342117;
+  animation: free-banner-pulse 2s ease-in-out infinite;
+}
+@keyframes free-banner-pulse {
+  0%, 100% { box-shadow: inset 0 3px #fff8ccaa, inset 0 -5px #96520d, 0 4px 0 #141b2e, 0 0 12px #ffd35c55; }
+  50% { box-shadow: inset 0 3px #fff8ccaa, inset 0 -5px #96520d, 0 4px 0 #141b2e, 0 0 24px #ffe078aa; }
+}
+.hud .ad-free-upgrade-banner .banner-icon {
+  position: relative; flex-shrink: 0;
+  width: 38px; height: 38px; border-radius: 11px;
+  display: grid; place-items: center;
+  background: #1b123652; border: 2px solid #ffffff38;
+  color: #ffe885;
+}
+.hud .ad-free-upgrade-banner.ready .banner-icon {
+  background: #47280826; border-color: #6b3d0b44; color: #3a2314;
+}
+.hud .ad-free-upgrade-banner .banner-icon svg { width: 22px; height: 22px; stroke: currentColor; }
+.hud .ad-free-upgrade-banner .banner-copy { display: grid; gap: 2px; min-width: 0; }
+.hud .ad-free-upgrade-banner .banner-title {
+  font-size: 12.5px; font-weight: 800; line-height: 1.15;
+  text-shadow: 0 1px 2px #2c1649;
+}
+.hud .ad-free-upgrade-banner.ready .banner-title { text-shadow: none; }
+.hud .ad-free-upgrade-banner .banner-cta {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 700; opacity: .94; line-height: 1.1;
+}
+.hud .ad-free-upgrade-banner .banner-cta svg { width: 13px; height: 13px; stroke: currentColor; flex-shrink: 0; }
+.hud .action-tile .tile-badge.free-badge {
+  top: 5px; bottom: auto; right: 5px;
+  background: linear-gradient(150deg, #ffe270, #e89b24);
+  border-color: #252438; color: #342117;
+  font-size: 10px; font-weight: 900; padding: 1px 5px;
+}
+.hud .free-upgrade-notice:not([hidden]) {
+  margin: 0; padding: 10px 18px 0;
+  border: 0; background: none; box-shadow: none;
+  color: #493748; font-size: 14px; font-weight: 600; line-height: 1.2; text-align: center;
+}
+.hud .upgrades-panel .upgrade-buy.free-upgrade {
+  background: linear-gradient(#ffe374, #e59822);
+  box-shadow: inset 0 3px #fff8c7, inset 0 -4px #a66212, 0 3px #302b3f;
+  color: #342117; text-shadow: none; font-size: 12px; font-weight: 600;
+}
+@media (max-width: 760px) {
+  .hud .ad-free-upgrade-banner:not([hidden]) {
+    right: max(10px, env(safe-area-inset-right));
+    top: 124px; max-width: 168px; padding: 7px 10px 8px 8px; gap: 7px;
+  }
+  .hud .ad-free-upgrade-banner .banner-icon { width: 32px; height: 32px; }
+  .hud .ad-free-upgrade-banner .banner-icon svg { width: 18px; height: 18px; }
+  .hud .ad-free-upgrade-banner .banner-title { font-size: 11px; }
+  .hud .ad-free-upgrade-banner .banner-cta { font-size: 10px; }
+}
 .ad-scrim:not([hidden]) {
   position: absolute; inset: 0; z-index: 120; pointer-events: auto;
   display: grid; place-items: center; padding: 20px;

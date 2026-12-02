@@ -100,19 +100,23 @@ export interface BuildingDefinition {
   name: string
   x: number
   z: number
-  costs: readonly [number, number, number, number, number]
+  costs: readonly number[]
   accent: string
 }
 
 export const campBuildings: readonly BuildingDefinition[] = [
   { id: 'forge', name: 'Forge', x: -5.6, z: 1.4, costs: [35, 140, 420, 1100, 2600], accent: '#ff9640' },
-  { id: 'treasury', name: 'Treasury', x: 5.5, z: 2.0, costs: [45, 160, 460, 1150, 2500], accent: '#ffd35c' },
+  { id: 'treasury', name: 'Treasury', x: 5.5, z: 2.0, costs: [1200], accent: '#ffd35c' },
   { id: 'altar', name: 'Rune Altar', x: -4.7, z: 5.5, costs: [60, 200, 540, 1300, 2800], accent: '#9d82ff' },
   { id: 'totem', name: 'Hunt Totem', x: 4.8, z: 5.6, costs: [50, 175, 480, 1200, 2600], accent: '#62e39a' },
 ] as const
 
 export const buildingIds: readonly BuildingId[] = ['forge', 'treasury', 'altar', 'totem']
 export const maxBuildingLevel = 5
+
+export function buildingMaxLevel(id: BuildingId) {
+  return campBuildings.find(b => b.id === id)!.costs.length
+}
 
 export interface CampState {
   levels: Record<BuildingId, number>
@@ -133,14 +137,15 @@ export function readCampState(raw: unknown): CampState {
   if (!raw || typeof raw !== 'object') return state
   const data = raw as Partial<CampState>
   for (const id of buildingIds) {
+    const def = campBuildings.find(b => b.id === id)!
+    const maxLvl = def.costs.length
     const lvl = data.levels?.[id]
     if (typeof lvl === 'number' && Number.isSafeInteger(lvl) && lvl >= 0) {
-      state.levels[id] = Math.min(maxBuildingLevel, lvl)
+      state.levels[id] = Math.min(maxLvl, lvl)
     }
     const inv = data.invested?.[id]
     if (typeof inv === 'number' && Number.isSafeInteger(inv) && inv >= 0) {
-      const def = campBuildings.find(b => b.id === id)!
-      const nextCost = state.levels[id] < maxBuildingLevel ? def.costs[state.levels[id]] : 0
+      const nextCost = state.levels[id] < maxLvl ? def.costs[state.levels[id]] : 0
       state.invested[id] = Math.min(nextCost, inv)
     }
   }
@@ -159,15 +164,15 @@ export function campWeapon(camp: CampState, yetiDefeated: boolean): WeaponDefini
 }
 
 export function treasuryCapacityBonus(level: number) {
-  return [0, 15, 35, 65, 105, 160][Math.min(maxBuildingLevel, Math.max(0, level))]
+  return level >= 1 ? 30 : 0
 }
 
 export function treasuryRatePerSec(level: number) {
-  return [0, 0.8, 2.2, 5.5, 12, 24][Math.min(maxBuildingLevel, Math.max(0, level))]
+  return level >= 1 ? 1.5 : 0
 }
 
 export function treasuryCap(level: number) {
-  return [0, 50, 160, 420, 950, 2200][Math.min(maxBuildingLevel, Math.max(0, level))]
+  return level >= 1 ? 250 : 0
 }
 
 export function altarRuneDamageBonus(level: number) {

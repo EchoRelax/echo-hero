@@ -147,6 +147,7 @@ export class Game {
   private devInvincible = false
   private grantedRunes = new Set(this.saved.grantedRunes ?? [])
   private boostSeconds = this.saved.boostSeconds ?? 0
+  private freeUpgrades = this.saved.freeUpgrades ?? 0
   private reviveShield = 0
   private droppedCargo = 0
   private adBusy = false
@@ -184,7 +185,7 @@ export class Game {
       equip: (slot, id) => this.equipRune(slot, id),
       equipReward: (slot, id) => this.equipRewardRune(slot, id),
       buy: key => this.buyUpgrade(key),
-      adUpgrade: key => void this.upgradeWithAd(key),
+      adFreeUpgrade: () => void this.handleFreeUpgradeBanner(),
       adBoost: () => void this.activateBoostWithAd(),
       chooseTalent: key => this.chooseTalent(key),
       chooseArenaPerk: id => this.chooseArenaPerk(id),
@@ -197,7 +198,7 @@ export class Game {
     root.append(this.sidebar)
     this.questTracker = new QuestTracker(this.sidebar)
     onLanguageChange(() => {
-      this.hud.updateProgress(this.progress, platform.adsEnabled)
+      this.syncProgressHud()
       this.hud.updateRunes(this.runeAccess, this.runes.active)
       this.hud.updateGlacier(this.glacierData, this.glacierUnlocked)
       this.hud.updateBoost(this.boostSeconds, platform.adsEnabled)
@@ -229,7 +230,7 @@ export class Game {
     this.applyQuality()
     this.world.setDefeated(this.defeated)
     this.resize()
-    this.hud.updateProgress(this.progress, platform.adsEnabled)
+    this.syncProgressHud()
     this.hud.updateRunes(this.runeAccess, this.runes.active)
     this.hud.updateGlacier(this.glacierData, this.glacierUnlocked)
     this.hud.updateBoost(this.boostSeconds, platform.adsEnabled)
@@ -369,6 +370,10 @@ export class Game {
     return Math.round(this.progress.stat('health') * (this.arenaMods?.healthMult ?? 1))
   }
 
+  private syncProgressHud() {
+    this.hud.updateProgress(this.progress, this.freeUpgrades, platform.adsEnabled)
+  }
+
   private awardShards(amount: number, point: Vector3) {
     this.glacierData.shards += amount
     this.camera.updateMatrixWorld()
@@ -397,7 +402,7 @@ export class Game {
     if (!import.meta.env.DEV) return ''
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) return 'Введите целое число от 1 до 1000000.'
     if (kind === 'gold') this.progress.addGold(amount); else this.grantXp(amount)
-    this.hud.updateProgress(this.progress); this.save()
+    this.syncProgressHud(); this.save()
     return `Получено ${amount} ${kind === 'gold' ? 'золота' : 'опыта'}.`
   }
 
@@ -458,14 +463,14 @@ export class Game {
       {
         spendGold: amount => {
           const spent = this.progress.spendGold(amount)
-          if (spent > 0) this.hud.updateProgress(this.progress, platform.adsEnabled)
+          if (spent > 0) this.syncProgressHud()
           return spent
         },
         collectVault: (amount, pos) => {
           this.progress.addGold(amount)
           this.audio.play('gold')
           this.hud.deposit(pos, this.camera, amount)
-          this.hud.updateProgress(this.progress, platform.adsEnabled)
+          this.syncProgressHud()
           this.save()
         },
         onUpgrade: (id, lvl, pos) => {
@@ -478,7 +483,7 @@ export class Game {
           this.audio.play('level')
           this.impacts.trigger(pos, this.player.position, true)
           this.addShake(0.36)
-          this.hud.updateProgress(this.progress, platform.adsEnabled)
+          this.syncProgressHud()
           this.save()
         },
         onCoinTick: () => this.audio.play('gold'),
@@ -558,7 +563,7 @@ export class Game {
         this.awardShards(event.shards, this.player.position)
         this.progress.addGold(event.gold)
         this.hud.deposit(this.player.position, this.camera, event.gold)
-        this.hud.updateProgress(this.progress, platform.adsEnabled)
+        this.syncProgressHud()
         this.player.health.heal(this.player.health.max * 0.35)
         this.audio.play('level')
         this.save()
@@ -586,7 +591,7 @@ export class Game {
       const deposited = this.progress.deposit()
       this.audio.play('gold')
       this.hud.deposit(player.position, this.camera, deposited)
-      this.hud.updateProgress(this.progress)
+      this.syncProgressHud()
       this.save()
     }
     const bonusDelay = Math.min(0.085, attackInterval * 0.3)
@@ -663,7 +668,7 @@ export class Game {
     this.updateHUD()
     if (!player.health.alive) {
       this.droppedCargo = this.progress.dropCargo()
-      this.hud.updateProgress(this.progress, platform.adsEnabled)
+      this.syncProgressHud()
       this.setMode('dead')
       this.save()
     } else if (this.time >= this.nextSave) {
@@ -846,7 +851,7 @@ export class Game {
     this.world.setDefeated(this.defeated)
     this.loot.spawn(bossPos, 0, boss.config.gold)
     this.grantXp(boss.config.xp * this.boostMultiplier)
-    this.hud.updateProgress(this.progress, platform.adsEnabled)
+    this.syncProgressHud()
     this.hud.updateRunes(this.runeAccess, this.runes.active)
     this.hud.updateGlacier(this.glacierData, this.glacierUnlocked)
     this.save()
@@ -872,7 +877,7 @@ export class Game {
     this.audio.play(kind)
     if (kind === 'xp') this.grantXp(gained)
     this.hud.reward(this.player.position, gained, kind)
-    this.hud.updateProgress(this.progress, platform.adsEnabled)
+    this.syncProgressHud()
     this.save()
     return consumed
   }
@@ -908,10 +913,16 @@ export class Game {
   }
 
   private buyUpgrade(key: Upgrade) {
-    if (this.mode !== 'upgrades' || !this.progress.buy(key)) return
+    if (this.mode !== 'upgrades') return
+    if (this.freeUpgrades > 0) {
+      if (!this.progress.grantUpgrade(key)) return
+      this.freeUpgrades--
+    } else if (!this.progress.buy(key)) {
+      return
+    }
     this.audio.play('buy')
     if (key === 'health') this.player.health.grow(this.effectiveMaxHealth())
-    this.hud.updateProgress(this.progress, platform.adsEnabled)
+    this.syncProgressHud()
     this.updateHUD()
     this.save()
   }
@@ -958,7 +969,7 @@ export class Game {
     if (this.droppedCargo > 0) {
       this.progress.loadCargo(this.droppedCargo)
       this.droppedCargo = 0
-      this.hud.updateProgress(this.progress, platform.adsEnabled)
+      this.syncProgressHud()
     }
     this.player.revive()
     this.impacts.clear()
@@ -970,20 +981,23 @@ export class Game {
     this.save()
   }
 
-  private async upgradeWithAd(key: Upgrade) {
-    if (this.mode !== 'upgrades' || this.adBusy || !platform.adsEnabled) return
-    if (this.progress.rank(key) >= upgrades[key].limit || this.progress.gold >= this.progress.price(key)) return
+  private async handleFreeUpgradeBanner() {
+    if (this.mode !== 'active' || this.adBusy) return
+    const hasUpgradeRoom = upgradeKeys.some(key => this.progress.rank(key) < upgrades[key].limit)
+    if (!hasUpgradeRoom) return
+    if (this.freeUpgrades > 0) {
+      this.setMode('upgrades')
+      return
+    }
+    if (!platform.adsEnabled) return
     await this.runAd('rewarded', () => {
-      if (this.progress.grantUpgrade(key)) {
-        this.audio.play('buy')
-        if (key === 'health') this.player.health.grow(this.effectiveMaxHealth())
-        this.hud.updateProgress(this.progress, platform.adsEnabled)
-        this.updateHUD()
-        this.save()
-      }
+      this.freeUpgrades++
+      this.audio.play('level')
+      this.syncProgressHud()
+      this.save()
       this.setMode('upgrades')
     }, () => {
-      this.setMode('upgrades')
+      this.setMode('active')
       this.hud.showAdError()
     })
   }
@@ -1029,7 +1043,7 @@ export class Game {
     if (this.mode !== 'talent' || !this.progress.chooseTalent(key)) return
     this.player.health.grow(this.effectiveMaxHealth())
     this.audio.play('buy')
-    this.hud.updateProgress(this.progress)
+    this.syncProgressHud()
     this.updateHUD()
     this.save()
     if (!this.progress.talentPoints) this.setMode('active')
@@ -1062,7 +1076,7 @@ export class Game {
     this.glacierData.mastery[key] = rank + 1
     this.player.health.grow(this.effectiveMaxHealth())
     this.hud.updateGlacier(this.glacierData, this.glacierUnlocked)
-    this.hud.updateProgress(this.progress)
+    this.syncProgressHud()
     this.audio.play('buy')
     this.save()
   }
@@ -1075,6 +1089,7 @@ export class Game {
       hunt: this.hunt.record,
       glacier: this.glacierData, camp: this.campData, grantedRunes: [...this.grantedRunes],
       boostSeconds: Math.ceil(this.boostSeconds),
+      freeUpgrades: this.freeUpgrades,
       shrineCooldowns: this.shrines.getCooldowns(),
       activeShrine: this.activeShrine && this.shrineTimer > 0.5
         ? { kind: this.activeShrine.kind, remaining: Math.ceil(this.shrineTimer) }

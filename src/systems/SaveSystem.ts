@@ -29,6 +29,7 @@ export interface HuntSave {
   camp: CampState
   grantedRunes?: RuneId[]
   boostSeconds?: number
+  freeUpgrades?: number
   shrineCooldowns?: Record<string, number>
   activeShrine?: SavedShrineBuff
 }
@@ -129,6 +130,7 @@ export class SaveSystem {
           }
           const boostSeconds = typeof save.boostSeconds === 'number' && Number.isFinite(save.boostSeconds) && save.boostSeconds > 0
             ? Math.min(3600, save.boostSeconds) : 0
+          const freeUpgrades = isCount(save.freeUpgrades) ? Math.min(99, save.freeUpgrades) : 0
           const shrineCooldowns: Record<string, number> = {}
           if (save.shrineCooldowns && typeof save.shrineCooldowns === 'object') {
             for (const [id, secs] of Object.entries(save.shrineCooldowns as Record<string, unknown>)) {
@@ -145,7 +147,7 @@ export class SaveSystem {
               activeShrine = { kind: rawKind as ShrineKind, remaining: Math.min(shrineMeta[rawKind as ShrineKind].duration, rawRem) }
             }
           }
-          return { progress, defeatedBosses, slots, quests: questProgress, hunt, glacier: readGlacier(save.glacier, save.echo, glacierUnlocked), camp, grantedRunes, boostSeconds, shrineCooldowns, activeShrine }
+          return { progress, defeatedBosses, slots, quests: questProgress, hunt, glacier: readGlacier(save.glacier, save.echo, glacierUnlocked), camp, grantedRunes, boostSeconds, freeUpgrades, shrineCooldowns, activeShrine }
         }
       }
     } catch {

@@ -1,5 +1,13 @@
 export const ru: Record<string, string> = {
   'Free': 'Беспл.',
+  'Free Upgrade': 'Беспл. улучшение',
+  'Free Upgrade ({0})': 'Беспл. улучшение ({0})',
+  'Watch Ad': 'Смотреть рекламу',
+  'Tap to choose!': 'Нажмите, чтобы выбрать!',
+  'Watch an ad to get 1 free upgrade': 'Посмотрите рекламу и получите 1 бесплатное улучшение',
+  'Free upgrade ready — pick any stat!': 'Доступно бесплатное улучшение — выберите любую характеристику!',
+  'Free upgrades available ({0}) — pick any stat!': 'Доступно бесплатных улучшений: {0} — выберите любую характеристику!',
+  'Claim free {0} upgrade': 'Улучшить «{0}» бесплатно',
   'Watch an ad for a free upgrade ({0} Gold)': 'Посмотрите рекламу для бесплатного улучшения ({0} золота)',
   'Upgrade {0} for free by watching an ad': 'Улучшить «{0}» бесплатно за рекламу',
   'Revive here': 'Воскреснуть здесь',

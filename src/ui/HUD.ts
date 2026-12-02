@@ -1,6 +1,6 @@
 import { t, localize, getLanguage } from '../i18n'
 import { Camera, Vector3 } from 'three'
-import { progressionBalance, type Upgrade, type Talent } from '../config/balance'
+import { upgradeKeys, upgrades, progressionBalance, type Upgrade, type Talent } from '../config/balance'
 import type { BossId } from '../config/bosses'
 import { runes, type RuneId, type RuneSlots } from '../config/runes'
 import type { LootKind } from '../systems/LootSystem'
@@ -67,6 +67,9 @@ export class HUD {
   private overlayAction: HTMLButtonElement
   private adRevive: HTMLButtonElement
   private adBoost: HTMLButtonElement
+  private adFreeBanner: HTMLButtonElement
+  private freeUpgradeBadge: HTMLElement
+  private lastFreeBannerKey = ''
   private adScrim: HTMLElement
   private adNotice: HTMLElement
   private adNoticeUntil = 0
@@ -118,7 +121,7 @@ export class HUD {
     equip: (slot: 0 | 1, id: RuneId | null) => void
     equipReward: (slot: 0 | 1, id: RuneId) => void
     buy: (key: Upgrade) => void
-    adUpgrade: (key: Upgrade) => void
+    adFreeUpgrade: () => void
     adBoost: () => void
     chooseTalent: (key: Talent) => void
     chooseArenaPerk: (id: ArenaPerkId) => void
@@ -164,12 +167,13 @@ export class HUD {
           <button class="open-runes action-tile" type="button" aria-label="Rune slot 1, empty" title="Rune slot 1"><span class="rune-slot">${emptyRuneIcon}</span><span class="tile-badge" aria-hidden="true">1</span></button>
           <button class="open-runes action-tile" type="button" aria-label="Rune slot 2, empty" title="Rune slot 2"><span class="rune-slot">${emptyRuneIcon}</span><span class="tile-badge" aria-hidden="true">2</span></button>
           <span class="action-divider" aria-hidden="true"></span>
-          <button class="open-upgrades action-tile" type="button" aria-label="Upgrades" title="Upgrades">${upgradeIcon}</button>
+          <button class="open-upgrades action-tile" type="button" aria-label="Upgrades" title="Upgrades">${upgradeIcon}<span class="tile-badge free-badge" aria-hidden="true" hidden>1</span></button>
           <button class="open-mastery action-tile locked" type="button" disabled aria-label="Glacier Mastery" title="Defeat the three bosses to unlock Glacier Mastery">${emptyRuneIcon}<span class="tile-lock" aria-hidden="true">${lockIcon}</span></button>
           <span class="action-divider" aria-hidden="true"></span>
           <button class="dash-tile action-tile" type="button" aria-label="Dash" title="Dash (Space)">${dashIcon}<span class="dash-cd" aria-hidden="true"></span><span class="tile-badge dash-key" aria-hidden="true">Space</span></button>
         </div>
       </footer>
+      <button class="ad-free-upgrade-banner" type="button" hidden></button>
       <div class="feedback" aria-hidden="true"></div>
       <div class="cargo" title="Carried coins · Deposit at your camp" hidden><strong class="cargo-value"></strong><progress aria-label="Coins carried"></progress><span class="cargo-hint" hidden></span></div>
       <section class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title" hidden>
@@ -209,10 +213,12 @@ export class HUD {
     this.adRevive = this.overlay.querySelector('.ad-revive')!
     this.overlayAction = this.overlay.querySelector('.overlay-action')!
     this.adBoost = ui.querySelector('.ad-boost')!
+    this.adFreeBanner = ui.querySelector('.ad-free-upgrade-banner')!
     this.adScrim = ui.querySelector('.ad-scrim')!
     this.adNotice = ui.querySelector('.ad-notice')!
-    this.background = Array.from(ui.querySelectorAll('.top, .encounter, .bottom, .cargo'))
+    this.background = Array.from(ui.querySelectorAll('.top, .encounter, .bottom, .cargo, .ad-free-upgrade-banner'))
     this.upgradesButton = ui.querySelector('.open-upgrades')!
+    this.freeUpgradeBadge = this.upgradesButton.querySelector('.free-badge')!
     this.masteryButton = ui.querySelector('.open-mastery')!
     this.dashButton = ui.querySelector('.dash-tile')!
     this.dashCooldownFill = this.dashButton.querySelector('.dash-cd')!
@@ -229,6 +235,7 @@ export class HUD {
     this.dashButton.addEventListener('click', event => { if (event.detail === 0) actions.dash() })
     this.pauseButton.addEventListener('click', actions.pause)
     this.adBoost.addEventListener('click', actions.adBoost)
+    this.adFreeBanner.addEventListener('click', actions.adFreeUpgrade)
     this.adRevive.addEventListener('click', actions.revive)
     this.runesButtons.forEach((button, index) => button.addEventListener('click', () => {
       this.lastRuneButton = index
@@ -242,7 +249,7 @@ export class HUD {
     this.pauseSettings.addEventListener('click', actions.toggleSettings)
     ui.querySelector('.open-settings')!.addEventListener('click', actions.toggleSettings)
     this.settingsMenu = new SettingsMenu(ui, actions.settings, { close: actions.toggleSettings, change: actions.changeSettings, reset: actions.resetProgress })
-    this.upgradesMenu = new UpgradesMenu(ui, actions.toggleUpgrades, actions.buy, actions.adUpgrade)
+    this.upgradesMenu = new UpgradesMenu(ui, actions.toggleUpgrades, actions.buy)
     this.talentChoices = new TalentChoices(ui, actions.chooseTalent)
     this.arenaPerkModal = new ArenaPerkModal(ui, actions.chooseArenaPerk)
     this.masteryMenu = new MasteryMenu(ui, actions.toggleMastery, actions.buyMastery)
@@ -291,23 +298,43 @@ export class HUD {
     })
   }
 
-  updateProgress(progress: Progression, adsEnabled = platform.adsEnabled) {
+  updateProgress(progress: Progression, freeUpgrades = 0, adsEnabled = platform.adsEnabled) {
     const upgradeLabel = t('Upgrades')
     this.upgradesButton.title = upgradeLabel
     this.upgradesButton.setAttribute('aria-label', upgradeLabel)
+    this.freeUpgradeBadge.hidden = freeUpgrades <= 0
+    if (freeUpgrades > 0) this.freeUpgradeBadge.textContent = String(freeUpgrades)
     this.level.textContent = String(progress.level)
     this.bankGold = progress.gold
     this.renderGold()
     this.gold.parentElement!.setAttribute('aria-label', t`${progress.gold} banked gold`)
     this.gold.parentElement!.title = t`${progress.gold} banked gold · Spend on upgrades`
     this.updateXpBar(progress.level, progress.xp, progress.nextLevel)
-    this.upgradesMenu.update(progress, adsEnabled)
+    this.upgradesMenu.update(progress, freeUpgrades)
     this.talentChoices.update(progress)
     this.updateMeter(this.cargoBar, this.cargoLabel, progress.cargo, progress.stat('capacity'))
     this.cargo.classList.toggle('full', progress.cargo >= progress.stat('capacity'))
     this.cargo.setAttribute('aria-label', t`Carried coins: ${progress.cargo} / ${progress.stat('capacity')}`)
     this.cargoHint.textContent = progress.cargo >= progress.stat('capacity') ? t("Cargo full · Return to your camp") : progress.baseUnlocked ? t("Deposit at your camp to spend coins") : t("Collect your first coin to unlock camp")
-
+    const hasUpgradeRoom = upgradeKeys.some(key => progress.rank(key) < upgrades[key].limit)
+    const showBanner = hasUpgradeRoom && (adsEnabled || freeUpgrades > 0)
+    this.adFreeBanner.hidden = !showBanner
+    if (showBanner) {
+      const ready = freeUpgrades > 0
+      const key = `${ready ? freeUpgrades : 'ad'}:${getLanguage()}`
+      if (key !== this.lastFreeBannerKey) {
+        this.lastFreeBannerKey = key
+        this.adFreeBanner.classList.toggle('ready', ready)
+        const title = ready
+          ? (freeUpgrades > 1 ? t`Free Upgrade (${freeUpgrades})` : t('Free Upgrade'))
+          : t('Free Upgrade')
+        const cta = ready ? `<span>${t('Tap to choose!')}</span>` : `${adIcon}<span>${t('Watch Ad')}</span>`
+        this.adFreeBanner.innerHTML = `<span class="banner-icon">${upgradeIcon}</span><span class="banner-copy"><strong class="banner-title">${title}</strong><span class="banner-cta">${cta}</span></span>`
+        const aria = ready ? t('Free upgrade ready — pick any stat!') : t('Watch an ad to get 1 free upgrade')
+        this.adFreeBanner.title = aria
+        this.adFreeBanner.setAttribute('aria-label', aria)
+      }
+    }
   }
 
   updateBoost(seconds: number, adsEnabled: boolean) {

@@ -1,4 +1,4 @@
-import { adIcon, closeIcon, coinIcon, upgradeIcon, heartIcon, regenerationIcon, attackSpeedIcon, pickupIcon, criticalChanceIcon, criticalDamageIcon, movementIcon, doubleAttackIcon, tripleAttackIcon, bagIcon, lightningIcon } from './CartoonIcons'
+import { closeIcon, coinIcon, upgradeIcon, heartIcon, regenerationIcon, attackSpeedIcon, pickupIcon, criticalChanceIcon, criticalDamageIcon, movementIcon, doubleAttackIcon, tripleAttackIcon, bagIcon, lightningIcon } from './CartoonIcons'
 import { t, localize, getLanguage } from '../i18n'
 import { upgradeKeys, upgrades, type Upgrade } from '../config/balance'
 import { Progression } from '../systems/Progression'
@@ -58,10 +58,11 @@ export class UpgradesMenu {
   private readonly gold: HTMLElement
   private readonly close: HTMLButtonElement
   private readonly title: HTMLElement
+  private readonly freeNotice: HTMLElement
   private readonly list: HTMLElement
   private readonly rows: { key: Upgrade; detail: HTMLElement; buy: HTMLButtonElement }[]
 
-  constructor(parent: HTMLElement, close: () => void, buy: (key: Upgrade) => void, adUpgrade?: (key: Upgrade) => void) {
+  constructor(parent: HTMLElement, close: () => void, buy: (key: Upgrade) => void) {
     this.overlay.className = 'overlay upgrade-overlay'
     this.overlay.hidden = true
     this.overlay.setAttribute('role', 'dialog')
@@ -74,6 +75,7 @@ export class UpgradesMenu {
           <span class="modal-wallet">${coinIcon}<span class="upgrade-gold"></span></span>
           <button class="panel-close close-upgrades" type="button" aria-label="Close upgrades">${closeIcon}</button>
         </header>
+        <div class="free-upgrade-notice" role="status" hidden></div>
         <div class="modal-body upgrade-list" tabindex="0" role="region" aria-label="Upgrades"></div>
       </div>`
     parent.append(this.overlay)
@@ -81,6 +83,7 @@ export class UpgradesMenu {
     this.close = this.overlay.querySelector('.close-upgrades')!
     this.close.addEventListener('click', close)
     this.title = this.overlay.querySelector('#upgrades-title')!
+    this.freeNotice = this.overlay.querySelector('.free-upgrade-notice')!
     this.list = this.overlay.querySelector('.upgrade-list')!
     this.rows = upgradeKeys.map(key => {
       const row = document.createElement('div')
@@ -90,8 +93,7 @@ export class UpgradesMenu {
       row.title = descriptions[key]
       const button = row.querySelector('button')!
       button.addEventListener('click', () => {
-        if (button.classList.contains('ad-upgrade')) adUpgrade?.(key)
-        else buy(key)
+        buy(key)
         if (button.disabled) this.close.focus()
       })
       this.list.append(row)
@@ -108,10 +110,17 @@ export class UpgradesMenu {
     }
   }
 
-  update(progress: Progression, adsEnabled = false) {
+  update(progress: Progression, freeUpgrades = 0) {
     this.title.textContent = t('Upgrades')
     this.gold.textContent = String(progress.gold)
     this.gold.parentElement!.setAttribute('aria-label', t`${progress.gold} Gold banked`)
+    const hasFree = freeUpgrades > 0
+    this.freeNotice.hidden = !hasFree
+    if (hasFree) {
+      this.freeNotice.textContent = freeUpgrades > 1
+        ? t`Free upgrades available (${freeUpgrades}) — pick any stat!`
+        : t('Free upgrade ready — pick any stat!')
+    }
     const recommended = recommendedTraining(progress)
     for (const { key, detail, buy } of this.rows) {
       const rank = progress.rank(key)
@@ -123,12 +132,12 @@ export class UpgradesMenu {
       const unit = units[key] ? `<span class="upgrade-stat-unit">${t(units[key]!)}</span>` : ''
       detail.innerHTML = `<span>${stat}</span>${maxed ? '' : ` <span class="upgrade-stat-arrow" aria-hidden="true">›</span> <span class="upgrade-stat-next">${next}</span>`}${unit}`
       detail.setAttribute('aria-label', maxed ? t`Current value: ${stat}` : t`Current value: ${stat}, after upgrade: ${next}`)
-      const freeViaAd = !maxed && progress.gold < price && adsEnabled
-      buy.classList.toggle('ad-upgrade', freeViaAd)
-      if (freeViaAd) {
-        buy.innerHTML = `${adIcon}<span>${t('Free')}</span>`
-        buy.title = t`Watch an ad for a free upgrade (${price} Gold)`
-        buy.setAttribute('aria-label', t`Upgrade ${upgrades[key].label} for free by watching an ad`)
+      const freeClaim = !maxed && hasFree
+      buy.classList.toggle('free-upgrade', freeClaim)
+      if (freeClaim) {
+        buy.textContent = t('Free')
+        buy.title = t`Claim free ${upgrades[key].label} upgrade`
+        buy.setAttribute('aria-label', t`Claim free ${upgrades[key].label} upgrade`)
         buy.disabled = false
       } else {
         buy.innerHTML = maxed ? t("MAX") : `${coinIcon}<span>${compactPrices[getLanguage()].format(price).replace(/\s/g, '')}</span>`

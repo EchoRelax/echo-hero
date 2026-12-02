@@ -188,13 +188,15 @@ export class CampBuildings {
   syncVisuals() {
     for (const slot of this.slots) {
       const lvl = this.state.levels[slot.def.id]
+      const maxLvl = slot.def.costs.length
+      const maxed = lvl >= maxLvl
       slot.tierGroups[0].visible = lvl >= 1
-      slot.tierGroups[1].visible = lvl >= 2
-      slot.tierGroups[2].visible = lvl >= 4
-      const cost = lvl < maxBuildingLevel ? slot.def.costs[lvl] : 0
+      slot.tierGroups[1].visible = maxed ? lvl >= 1 : lvl >= 2
+      slot.tierGroups[2].visible = maxed ? lvl >= 1 : lvl >= 4
+      const cost = !maxed ? slot.def.costs[lvl] : 0
       const paid = this.state.invested[slot.def.id]
       slot.padMat.uniforms.uProgress.value = cost > 0 ? paid / cost : 1
-      slot.padMat.uniforms.uMaxed.value = lvl >= maxBuildingLevel ? 1 : 0
+      slot.padMat.uniforms.uMaxed.value = maxed ? 1 : 0
     }
   }
 
@@ -241,7 +243,8 @@ export class CampBuildings {
     for (const slot of this.slots) {
       const id = slot.def.id
       const lvl = this.state.levels[id]
-      const maxed = lvl >= maxBuildingLevel
+      const maxLvl = slot.def.costs.length
+      const maxed = lvl >= maxLvl
       const cost = maxed ? 0 : slot.def.costs[lvl]
       const paid = this.state.invested[id]
       const remaining = Math.max(0, cost - paid)
@@ -354,7 +357,8 @@ export class CampBuildings {
 
     const id = slot.def.id
     const lvl = this.state.levels[id]
-    const maxed = lvl >= maxBuildingLevel
+    const maxLvl = slot.def.costs.length
+    const maxed = lvl >= maxLvl
     const cost = maxed ? 0 : slot.def.costs[lvl]
     const remaining = Math.max(0, cost - this.state.invested[id])
     const affordable = !maxed && availableGold >= remaining
@@ -364,7 +368,7 @@ export class CampBuildings {
 
     if (slot.lastTextKey !== key) {
       slot.lastTextKey = key
-      slot.nameEl.textContent = lvl > 0 ? `${t(slot.def.name)} ${lvl}/${maxBuildingLevel}` : t(slot.def.name)
+      slot.nameEl.textContent = lvl > 0 && maxLvl > 1 ? `${t(slot.def.name)} ${lvl}/${maxLvl}` : t(slot.def.name)
       slot.subEl.textContent = this.bonusLabel(id, lvl)
       slot.label.classList.toggle('affordable', affordable)
       slot.label.classList.toggle('can-feed', partial && !affordable)
@@ -390,7 +394,7 @@ export class CampBuildings {
           : `${t(w.name)} (+${Math.round(w.damageBonus * 100)}%)`
       }
       case 'treasury':
-        return `+${treasuryCapacityBonus(next)} · +${treasuryRatePerSec(next)}/${t('s')}`
+        return `+${treasuryCapacityBonus(1)} · +${treasuryRatePerSec(1)}/${t('s')}`
       case 'altar':
         return level === 0
           ? `${t('Echo Rune')} · +20%`
